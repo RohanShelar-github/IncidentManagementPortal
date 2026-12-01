@@ -126,7 +126,10 @@ test('frontend: Alert Management nav, page and permission gating (page renamed f
   assert.match(html, /<div class="nav-item" id="coralogixAlertsNav" onclick="navigate\('coralogixAlerts', this\)">/);
   assert.match(html, /<span class="nav-label"> Alert Management<\/span>/);
   assert.match(html, /<div class="page" id="page-coralogixAlerts">/);
-  assert.match(html, /<div class="page-header-title">Alert Management<\/div>/);
+  // The page-header-title heading was removed (it duplicated the
+  // breadcrumb's current-page label on every page) — the breadcrumb below
+  // is now the only place the page name is shown.
+  assert.match(html, /<span class="breadcrumb-item active">Alert Management<\/span>/);
   assert.match(html, /<input id="coralogixAlertsSearch"/);
   assert.match(frontend, /coralogixAlerts: 'manage_coralogix_alerts'/);
   assert.match(frontend, /coralogixAlerts: 'Alert Management'/);

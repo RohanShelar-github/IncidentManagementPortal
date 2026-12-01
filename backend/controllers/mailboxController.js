@@ -6,6 +6,7 @@ const { markMailboxNotificationsRead, notifyMailboxUsers } = require('../service
 const { noHistorianReadIncidentDefaults, operationsIncidentDefaults } = require('../services/operationsMailClassificationService');
 const { INCIDENT_BUTTON_WINDOW_MS, markIncidentButtonWindowStarts } = require('../services/operationsAlertGroupingService');
 const { resolveAlertSeverities } = require('../services/alertSeverityService');
+const { attachNgcRunningTagNotifications, maybeAutoNotifyCustomer } = require('../services/ngcRunningTagNotifyService');
 
 let knownMailboxMessageIds = null;
 let mailboxPollTimer = null;
@@ -354,7 +355,7 @@ async function listMailbox(req, res) {
   try {
     const cursor = typeof req.query.cursor === 'string' && req.query.cursor ? req.query.cursor : null;
     const { messages, nextLink } = await listInboxMessages(req.query.limit, req.query.category, cursor);
-    const linked = await attachMailboxIncidentLinks(messages);
+    const linked = await attachNgcRunningTagNotifications(await attachMailboxIncidentLinks(messages));
     // null = computation unavailable this time (e.g. Graph hiccup) — falls
     // back to showing the button everywhere, same as before this feature
     // existed, rather than letting a transient failure hide every button.
@@ -463,7 +464,7 @@ async function getMailboxMessage(req, res) {
   if (!await requireMailboxPermission(req, res, 'view_mailbox')) return;
   try {
     const message = await getInboxMessage(req.params.id);
-    const [linkedMessage] = await attachMailboxIncidentLinks([message]);
+    const [linkedMessage] = await attachNgcRunningTagNotifications(await attachMailboxIncidentLinks([message]));
     res.json({ success: true, data: linkedMessage });
   }
   catch (error) {
@@ -581,6 +582,12 @@ async function pollMailboxForNotifications() {
         // Old/read messages are never alerts. This also prevents a polling
         // restart from producing popups for mail that was already opened.
         if (!message.isRead) await notifyMailboxUsers({ fromName: message.fromName || message.from, subject: message.subject, mailboxMessageId: message.id });
+        // Automatic "Notify Customer" for exactly one alert type (see
+        // ngcRunningTagNotifyService) — runs regardless of read state, since
+        // the customer must be notified whether or not anyone has opened the
+        // alert yet. Never throws: a notification failure must not break the
+        // rest of this poll's mailbox processing.
+        try { await maybeAutoNotifyCustomer(message); } catch (error) { console.error('NGC running-tag auto-notify error:', error.message); }
         // Conversation ID is Graph's authoritative thread key.  Messages which
         // do not belong to a critical-incident conversation remain mailbox-only.
         if (message.conversationId) {

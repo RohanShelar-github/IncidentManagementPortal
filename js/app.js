@@ -3504,7 +3504,11 @@ function ngcPlantsMonitoringNotifyPreset(message) {
     var runningTagSubject = '[Alert] ' + runningTagDescription + ' Data Not Received - ' + plantId;
     return {
       to: recipients.to + ',servicedesk@nationalgypsum.com',
-      cc: recipients.cc,
+      // This specific alert's email is now also sent automatically (see
+      // backend ngcRunningTagNotifyService, which mirrors this exact
+      // template) and was asked to additionally CC these two internal
+      // addresses, keeping the original recipients above unchanged.
+      cc: recipients.cc + ',its24x7@magicsoftware.com,cloudopssupport@magicsoftware.com',
       subject: runningTagSubject,
       bodyHtml: ngcPlantsMonitoringCardWrap(runningTagDescription + ' Data Not Received - ' + plantId,
         '<div>Hi Team,</div><div>&nbsp;</div>'
@@ -3884,6 +3888,7 @@ renderMailboxList = function () {
     if (hasMailboxPermission('delete_mailbox')) { var mailboxIds = (mailboxActiveView === 'sent' ? thread.messages : thread.messages.filter(function (message) { return message.mailboxSource !== 'sent'; })).map(function (message) { return message.id; }); if (mailboxIds.length) { var check = document.createElement('input'); check.type = 'checkbox'; check.className = isConversation ? 'mailbox-conversation-select' : 'mailbox-row-check'; check.checked = mailboxIds.every(function (id) { return selectedMailboxMessageIds.has(id); }); check.setAttribute('aria-label', 'Select ' + (isConversation ? 'conversation: ' : '') + (latest.subject || 'No subject')); check.onclick = function (event) { event.stopPropagation(); }; check.onchange = function () { mailboxIds.forEach(function (id) { if (check.checked) selectedMailboxMessageIds.add(id); else selectedMailboxMessageIds.delete(id); }); updateMailboxBulkControls(); }; row.appendChild(check); } }
     var from = document.createElement('div'); from.className = 'mailbox-from'; from.textContent = latest.mailboxSource === 'sent' ? ('To: ' + (latest.to || 'No recipient')) : (latest.fromName || latest.from);
     var subject = document.createElement('div'); subject.className = 'mailbox-subject'; subject.textContent = latest.subject || '(No subject)'; if (thread.messages.length > 1) { var total = document.createElement('span'); total.className = 'mailbox-category'; total.textContent = thread.messages.length + ' messages'; subject.appendChild(total); }
+    if (latest.notifiedCustomer) { var notifiedChip = document.createElement('span'); notifiedChip.className = 'mailbox-category notified-customer'; notifiedChip.textContent = 'Notified Customer'; notifiedChip.title = 'Customer notification email sent automatically for this alert'; subject.appendChild(notifiedChip); }
     var meta = document.createElement('div'); meta.className = 'mailbox-meta'; meta.textContent = mailboxDate(latest.sentAt || latest.receivedAt); var preview = document.createElement('div'); preview.className = 'mailbox-meta'; preview.textContent = mailboxPlainText(latest.preview || ''); if (isConversation) row.appendChild(toggle); row.append(from, subject, meta, preview);
     if (mailboxActiveView !== 'sent' && hasPermission('create_incidents') && latest.mailboxSource !== 'sent' && !isResolvedOperationsEmail(latest)) { var create = latest.incidentCreated ? mailboxIncidentCreatedAction(latest) : latest.incidentDraft ? mailboxIncidentDraftAction(latest) : (mailboxHasCreateIncidentButton(latest) ? mailboxCreateIncidentButton(latest) : null); if (create) { create.classList.add('mailbox-row-create-incident'); row.appendChild(create); } }
     list.appendChild(row);
@@ -4023,6 +4028,17 @@ function mailboxIncidentCreatedAction(message) {
 function mailboxIncidentCreatedNotice(message) {
   if (!message || !message.incidentCreated || !message.incidentRef) return null;
   var notice = document.createElement('div'); notice.className = 'mailbox-incident-created-notice'; notice.textContent = '✓ Incident Created from this email · ' + message.incidentRef;
+  return notice;
+}
+
+// Shown once the backend's automatic "Notify Customer" send (see
+// ngcRunningTagNotifyService) has actually succeeded for this alert — same
+// visual language as mailboxIncidentCreatedNotice above, reused rather than
+// duplicated, since both are "this email already triggered an outcome"
+// notices.
+function mailboxNotifiedCustomerNotice(message) {
+  if (!message || !message.notifiedCustomer) return null;
+  var notice = document.createElement('div'); notice.className = 'mailbox-incident-created-notice'; notice.textContent = '✓ Customer Notified automatically for this alert' + (message.notifiedCustomerAt ? ' · ' + mailboxDate(message.notifiedCustomerAt) : '');
   return notice;
 }
 
@@ -5070,11 +5086,23 @@ function openMailboxMessage(id) {
         ? 'To: ' + (message.to || '') + '\nSent: ' + mailboxDate(message.sentAt || message.receivedAt)
         : 'From: ' + (message.fromName || message.from) + (message.from ? ' <' + message.from + '>' : '') + (message.to ? '\nTo: ' + message.to : '') + '\nReceived: ' + mailboxDate(message.receivedAt);
       var detailIncidentNotice = mailboxIncidentCreatedNotice(message);
+      var detailNotifiedNotice = mailboxNotifiedCustomerNotice(message);
       if (document.body.classList.contains('mail-popout-mode')) document.title = message.subject || 'Email';
-      head.append(subject, meta); if (detailIncidentNotice) head.appendChild(detailIncidentNotice);
+      head.append(subject, meta); if (detailIncidentNotice) head.appendChild(detailIncidentNotice); if (detailNotifiedNotice) head.appendChild(detailNotifiedNotice);
       var actions = document.createElement('div'); actions.className = 'mailbox-message-actions';
       if (hasMailboxPermission('send_mailbox')) actions.append(mailboxActionButton('Reply', '↩', function () { showMailboxReply(message, detail, 'reply'); }), mailboxActionButton('Reply all', '↩↩', function () { showMailboxReply(message, detail, 'replyAll'); }), mailboxActionButton('Forward', '↪', function () { showMailboxReply(message, detail, 'forward'); }));
-      if (hasMailboxPermission('send_mailbox') && ngcPlantsMonitoringNotifyPreset(message)) { var notifyCustomer = document.createElement('button'); notifyCustomer.type = 'button'; notifyCustomer.className = 'btn btn-primary btn-sm mailbox-notify-customer'; notifyCustomer.textContent = 'Notify Customer'; notifyCustomer.onclick = function () { showMailboxReply(message, detail, 'reply'); }; actions.appendChild(notifyCustomer); }
+      if (hasMailboxPermission('send_mailbox') && ngcPlantsMonitoringNotifyPreset(message)) {
+        // Once the automatic send has actually gone out, the manual button
+        // is replaced by the same kind of "already done" indicator the
+        // +Create Incident action uses — a human can still reply from
+        // scratch via Reply/Reply all above if a follow-up is ever needed.
+        if (message.notifiedCustomer) {
+          var notifiedIndicator = document.createElement('div'); notifiedIndicator.className = 'mailbox-incident-created-action'; notifiedIndicator.textContent = '✓ Notified Customer'; notifiedIndicator.title = 'The customer notification email for this alert was already sent automatically';
+          actions.appendChild(notifiedIndicator);
+        } else {
+          var notifyCustomer = document.createElement('button'); notifyCustomer.type = 'button'; notifyCustomer.className = 'btn btn-primary btn-sm mailbox-notify-customer'; notifyCustomer.textContent = 'Notify Customer'; notifyCustomer.onclick = function () { showMailboxReply(message, detail, 'reply'); }; actions.appendChild(notifyCustomer);
+        }
+      }
       var sopButton = mailboxSopButton(message, detail); if (sopButton) actions.appendChild(sopButton);
       if (mailboxActiveView !== 'sent' && message.isRead) actions.appendChild(mailboxActionButton('Mark as unread', '○', function () { setMailboxMessageReadStateInUi(message, false); }));
       if (hasMailboxPermission('delete_mailbox')) actions.appendChild(mailboxActionButton('Move to Deleted Items', '⌫', function () { deleteMailboxMessage(message, detail); }, true));

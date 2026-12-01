@@ -204,9 +204,12 @@ test('ngcPlantsMonitoringNotifyPreset builds the Running Tag No Data subject/bod
   assert.match(unknownCase.bodyHtml, /The Running Tag tag is currently not receiving any data for 60 minutes or more/);
 
   // Same requested To/CC recipients regardless of which plant/category
-  // fired — Running Tag No Data also includes the service desk in To.
+  // fired — Running Tag No Data also includes the service desk in To, and
+  // (per explicit request, since this alert's email is now also sent
+  // automatically — see ngcRunningTagNotifyService) its CC additionally
+  // carries the two new internal addresses alongside the original three.
   assert.equal(ifpCase.to, 'matthewp@nationalgypsum.com,billb@nationalgypsum.com,dimpalp@nationalgypsum.com,servicedesk@nationalgypsum.com');
-  assert.equal(ifpCase.cc, 'Rohan_Vikhe@magicsoftware.com,jaiprakash_prajapati@magicsoftware.com,Mayur_Jaipurkar@magicsoftware.com');
+  assert.equal(ifpCase.cc, 'Rohan_Vikhe@magicsoftware.com,jaiprakash_prajapati@magicsoftware.com,Mayur_Jaipurkar@magicsoftware.com,its24x7@magicsoftware.com,cloudopssupport@magicsoftware.com');
 });
 
 test('frontend: the service desk is only added to To for the Running Tag No Data alert, not the KF LIMAB Caliper alert', () => {
@@ -222,5 +225,9 @@ test('frontend: the compose panel prefills recipients/subject/body from the NGC 
   assert.match(frontend, /cc\.value = ngcPreset \? ngcPreset\.cc : historianRecipients/);
   assert.match(frontend, /subject\.value = ngcPreset \? ngcPreset\.subject :/);
   assert.match(frontend, /if \(ngcPreset\) editor\.innerHTML = ngcPreset\.bodyHtml;/);
-  assert.match(frontend, /hasMailboxPermission\('send_mailbox'\) && ngcPlantsMonitoringNotifyPreset\(message\)\) \{ var notifyCustomer[\s\S]{0,400}textContent = 'Notify Customer';/);
+  // Once notifiedCustomer is set (the automatic send succeeded — see
+  // ngcRunningTagNotifyService), the button is replaced by a "done"
+  // indicator instead of being offered again.
+  assert.match(frontend, /hasMailboxPermission\('send_mailbox'\) && ngcPlantsMonitoringNotifyPreset\(message\)\) \{[\s\S]{0,1200}textContent = 'Notify Customer';/);
+  assert.match(frontend, /if \(message\.notifiedCustomer\) \{[\s\S]{0,200}notifiedIndicator\.textContent = '✓ Notified Customer';/);
 });
