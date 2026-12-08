@@ -1,5 +1,9 @@
 # Runtime secrets stay on the server and must never be committed.
 backend/logs/
+backend/.env
+backend/.env.local
+backend/server.err.log
+backend/server.out.log
 
 # Runtime dependencies and generated operational data are restored or recreated locally.
 backend/node_modules/
