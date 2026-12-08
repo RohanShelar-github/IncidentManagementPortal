@@ -30,7 +30,7 @@ test('SLA drill-down uses the live active-breach calculation', () => {
 
 test('Open/Active drill-down reserves breach duration for Critical incidents', () => {
   assert.match(frontend, /var isCriticalSeverity = severity\.toLowerCase\(\) === 'critical';/);
-  assert.match(frontend, /if \(!isCriticalSeverity && actualMinutes > targetMinutes\) targetMinutes = actualMinutes;/);
+  assert.match(frontend, /if \(metric !== 'slaBreachChart' && !isCriticalSeverity && actualMinutes > targetMinutes\) targetMinutes = actualMinutes;/);
   assert.match(frontend, /formatMetricDuration\(visibleSlaTargetMinutes\)/);
 });
 

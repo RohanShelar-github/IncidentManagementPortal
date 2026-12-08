@@ -64,24 +64,18 @@ test('drillDownToIncidents carries the active dashboard filters over onto the cl
   assert.match(frontend, /setMsValues\('statusFilter', \[filters\.status\]\)/);
 });
 
-test('the SLA Breach chart shares one breach-classification function with its drill-down', () => {
-  assert.match(frontend, /function computeSlaBreachBucket\(inc\)/);
-  assert.match(frontend, /if \(computeSlaBreachBucket\(i\) === 'breached'\) breached\[i\.severity\]\+\+;/);
-  assert.match(frontend, /computeSlaBreachBucket\(inc\) === \(\(extra && extra\.breached\) \? 'breached' : 'onTime'\)/);
+test('the Missed SLA chart shares one downtime-classification function with its drill-down', () => {
+  assert.match(frontend, /function computeDowntimeSlaBucket\(inc\)/);
+  assert.match(frontend, /if \(bucket === 'missed'\) missed\+\+;/);
+  assert.match(frontend, /computeDowntimeSlaBucket\(inc\) === \(\(extra && extra\.breached\) \? 'missed' : 'onTime'\)/);
 });
 
-// computeSlaBreachBucket used to classify a CLOSED incident by re-deriving
-// an opened-to-closed TIMESTAMP gap, which measures something different
-// from the recorded MTTR/downtime duration (getIncResolutionMinutes) shown
-// in the very same drill-down's Actual/Breach Duration columns — e.g. a
-// ticket closed within an hour but with 16+ recorded hours of downtime
-// showed as "on time", while one left open for days but with only minutes
-// of recorded downtime showed as "breached", both contradicting their own
-// displayed duration.
-test('computeSlaBreachBucket classifies a closed incident using getIncResolutionMinutes (the same recorded MTTR/downtime value its own drill-down displays as Actual/Breach Duration), not a re-derived opened-to-closed timestamp gap', () => {
-  assert.match(frontend, /var isClosed = inc\.status === 'Closed' \|\| inc\.status === 'Resolved';/);
-  assert.match(frontend, /return getIncResolutionMinutes\(inc\) > slaH \* 60 \? 'breached' : 'onTime';/);
-  assert.doesNotMatch(frontend, /var endMs = isClosed \? getIncidentClosedTimestamp\(inc\) : Date\.now\(\);/, 'must not classify closed incidents via a re-derived opened-to-closed timestamp gap');
+// computeDowntimeSlaBucket classifies purely on the recorded downtime value
+// (getIncDowntimeMinutes), never MTTR or a re-derived opened/closed
+// timestamp gap, and excludes Historian incidents from both buckets.
+test('computeDowntimeSlaBucket classifies incidents by recorded downtime only (getIncDowntimeMinutes), excluding Historian incidents from both buckets', () => {
+  assert.match(frontend, /if \(isCustomer360HistorianIncident\(inc\)\) return null;/);
+  assert.match(frontend, /return getIncDowntimeMinutes\(inc\) > MISSED_SLA_DOWNTIME_MINUTES \? 'missed' : 'onTime';/);
 });
 
 test('every remaining dashboard chart and downtime list panel gets a click handler', () => {
@@ -94,7 +88,7 @@ test('every remaining dashboard chart and downtime list panel gets a click handl
   chartClickPairs.forEach(([_, re]) => assert.match(frontend, re));
   assert.match(frontend, /openMetricDrillDown\('dow', null, null, hit\.dayIndex\)/);
   assert.match(frontend, /openMetricDrillDown\('byAreaOpen', null, null, hit\.area\)/);
-  assert.match(frontend, /openMetricDrillDown\('slaBreachChart', null, null, \{ severity: hit\.severity, breached: hit\.breached \}\)/);
+  assert.match(frontend, /openMetricDrillDown\('slaBreachChart', null, null, \{ breached: hit\.breached \}\)/);
   // Downtime-by-customer/area lists drill into the Incidents page; downtime-by-application
   // (bucketed by project, which has no Incidents-page filter) uses the modal instead.
   assert.match(frontend, /drillDownToIncidents\(\{ customer: sorted\[idx\]\.k, statuses: \['Closed', 'Resolved'\], _label: sorted\[idx\]\.k \+ ' \(Closed\)' \}\);/);
@@ -131,7 +125,13 @@ test('updateStats computes Avg Downtime from the same downtimeCategories partiti
 });
 
 test('the resolutionAvg drill-down shows "Actual Downtime" (via getIncDowntimeMinutes) and a category-aware title, matching the card\'s own dropdown selection', () => {
-  assert.match(frontend, /\(metric === 'downtime' \|\| metric === 'historianDowntime' \|\| metric === 'resolutionAvg' \|\| metric === 'c360Downtime'\) \? 'Actual Downtime' : 'Actual Duration';/);
-  assert.match(frontend, /\(metric === 'downtime' \|\| metric === 'historianDowntime' \|\| metric === 'resolutionAvg' \|\| metric === 'c360Downtime'\) \? getIncDowntimeMinutes\(inc\)\s*\n\s*: getIncResolutionMinutes\(inc\);/);
+  assert.match(frontend, /\(metric === 'downtime' \|\| metric === 'historianDowntime' \|\| metric === 'resolutionAvg' \|\| metric === 'c360Downtime' \|\| metric === 'slaBreachChart'\) \? 'Actual Downtime' : 'Actual Duration';/);
+  assert.match(frontend, /\(metric === 'downtime' \|\| metric === 'historianDowntime' \|\| metric === 'resolutionAvg' \|\| metric === 'c360Downtime' \|\| metric === 'slaBreachChart'\) \? getIncDowntimeMinutes\(inc\)\s*\n\s*: getIncResolutionMinutes\(inc\);/);
   assert.match(frontend, /metric === 'resolutionAvg' \? 'Average Downtime \(' \+ \(dashboardAvgDowntimeCategory === 'historian' \? 'Historian' : 'Application'\) \+ '\) — Contributing Incidents'/);
+});
+
+test('the slaBreachChart drill-down uses a fixed 4-hour downtime target regardless of severity, bypassing the per-severity breach-suppression used by other metrics', () => {
+  assert.match(frontend, /var hasSlaTarget = metric === 'mttd' \|\| metric === 'slaBreachChart' \|\| incSlaHours !== null;/);
+  assert.match(frontend, /var targetMinutes = metric === 'mttd' \? MTTD_SLA_MINUTES : metric === 'slaBreachChart' \? MISSED_SLA_DOWNTIME_MINUTES : \(incSlaHours \|\| 0\) \* 60;/);
+  assert.match(frontend, /if \(metric !== 'slaBreachChart' && !isCriticalSeverity && actualMinutes > targetMinutes\) targetMinutes = actualMinutes;/);
 });

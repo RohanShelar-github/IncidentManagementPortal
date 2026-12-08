@@ -33,11 +33,11 @@ test('Incident Trend\'s Closed series uses blue (#4f8ef7), not green, paired aga
   assert.doesNotMatch(impl, /#2dd4a0|rgba\(45,212,160/, 'no trace of the old green should remain in this chart');
 });
 
-test('SLA Breach by Severity\'s On-time bar uses blue (#4f8ef7), not green, paired against Breached\'s red', () => {
+test('Missed SLA\'s On-time bar uses blue (#4f8ef7), not green, paired against Missed SLA\'s red', () => {
   const impl = slice('function _drawSLABreach(', 'function _drawMTTR(');
   assert.match(impl, /grad\.addColorStop\(0, 'rgba\(79,142,247,0\.9\)'\); grad\.addColorStop\(1, 'rgba\(79,142,247,0\.4\)'\);/);
-  assert.match(impl, /grad2\.addColorStop\(0, 'rgba\(247,92,124,0\.9\)'\); grad2\.addColorStop\(1, 'rgba\(247,92,124,0\.5\)'\);/);
-  assert.match(impl, /\[\['On-time', 'rgba\(79,142,247,0\.8\)'\], \['Breached', 'rgba\(247,92,124,0\.8\)'\]\]\.forEach/);
+  assert.match(impl, /grad\.addColorStop\(0, 'rgba\(247,92,124,0\.9\)'\); grad\.addColorStop\(1, 'rgba\(247,92,124,0\.5\)'\);/);
+  assert.match(impl, /\[\['On-time', 'rgba\(79,142,247,0\.8\)'\], \['Missed SLA', 'rgba\(247,92,124,0\.8\)'\]\]\.forEach/);
   assert.doesNotMatch(impl, /rgba\(45,212,160/, 'no trace of the old green should remain in this chart');
 });
 

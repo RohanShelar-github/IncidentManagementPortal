@@ -1132,7 +1132,7 @@ function openMetricDrillDown(metric, customerName, reportingCategory, extra) {
   // agrees with the number shown on the card it was clicked from.
   else if (metric === 'c360Critical') predicate = function (inc) { return inc.severity === 'Critical'; };
   else if (metric === 'c360Downtime') predicate = function (inc) { return getIncDowntimeMinutes(inc) > 0; };
-  else if (metric === 'slaBreachChart') predicate = function (inc) { return String(inc.severity || '') === (extra && extra.severity) && computeSlaBreachBucket(inc) === ((extra && extra.breached) ? 'breached' : 'onTime'); };
+  else if (metric === 'slaBreachChart') predicate = function (inc) { return computeDowntimeSlaBucket(inc) === ((extra && extra.breached) ? 'missed' : 'onTime'); };
   else if (metric === 'dow') predicate = function (inc) { var d = new Date(inc.date); return !isNaN(d) && d.getDay() === extra; };
   else if (metric === 'byAreaOpen') predicate = function (inc) { return isActiveIncident(inc) && (inc.area || 'Unspecified') === extra; };
   else predicate = function (inc) { return (inc.project || 'Other') === extra; }; // byProject
@@ -1169,7 +1169,7 @@ function openMetricDrillDown(metric, customerName, reportingCategory, extra) {
     c360Downtime: 'Total Downtime — Contributing Incidents'
   };
   var dynamicTitle = metric === 'dow' ? 'Incidents Opened on ' + (DOW_NAMES[extra] || 'Selected Day')
-    : metric === 'slaBreachChart' ? ((extra && extra.severity) || '') + ' — ' + ((extra && extra.breached) ? 'Breached' : 'On-time') + ' SLA'
+    : metric === 'slaBreachChart' ? ((extra && extra.breached) ? 'Missed SLA (Downtime > 4h)' : 'On-time (Downtime ≤ 4h)') + ' — Contributing Incidents'
       : metric === 'byProject' ? (extra || 'Unspecified') + ' — Contributing Incidents'
         : metric === 'byAreaOpen' ? (extra || 'Unspecified') + ' — Open / Active Incidents'
           : metric === 'resolutionAvg' ? 'Average Downtime (' + (dashboardAvgDowntimeCategory === 'historian' ? 'Historian' : 'Application') + ') — Contributing Incidents'
@@ -1181,7 +1181,7 @@ function openMetricDrillDown(metric, customerName, reportingCategory, extra) {
     + ' · Select a row to view details';
   actualHeader.textContent = (metric === 'open' || metric === 'sla' || metric === 'byAreaOpen') ? 'Open Duration'
     : (metric === 'mttr' || metric === 'mttd') ? 'Actual ' + metric.toUpperCase()
-      : (metric === 'downtime' || metric === 'historianDowntime' || metric === 'resolutionAvg' || metric === 'c360Downtime') ? 'Actual Downtime' : 'Actual Duration';
+      : (metric === 'downtime' || metric === 'historianDowntime' || metric === 'resolutionAvg' || metric === 'c360Downtime' || metric === 'slaBreachChart') ? 'Actual Downtime' : 'Actual Duration';
 
   if (!metricIncidents.length) {
     body.innerHTML = '<tr><td class="metric-drilldown-empty" colspan="11">No contributing incidents found.</td></tr>';
@@ -1191,11 +1191,11 @@ function openMetricDrillDown(metric, customerName, reportingCategory, extra) {
       var actualMinutes = metric === 'mttr' ? getActualMttrMinutes(inc)
         : metric === 'mttd' ? getIncidentMttdMinutes(inc)
           : isLiveMetric ? Math.max(0, (Date.now() - getIncidentOpenedTimestamp(inc)) / 60000)
-            : (metric === 'downtime' || metric === 'historianDowntime' || metric === 'resolutionAvg' || metric === 'c360Downtime') ? getIncDowntimeMinutes(inc)
+            : (metric === 'downtime' || metric === 'historianDowntime' || metric === 'resolutionAvg' || metric === 'c360Downtime' || metric === 'slaBreachChart') ? getIncDowntimeMinutes(inc)
               : getIncResolutionMinutes(inc);
       var incSlaHours = getIncidentSlaHours(inc);
-      var hasSlaTarget = metric === 'mttd' || incSlaHours !== null;
-      var targetMinutes = metric === 'mttd' ? MTTD_SLA_MINUTES : (incSlaHours || 0) * 60;
+      var hasSlaTarget = metric === 'mttd' || metric === 'slaBreachChart' || incSlaHours !== null;
+      var targetMinutes = metric === 'mttd' ? MTTD_SLA_MINUTES : metric === 'slaBreachChart' ? MISSED_SLA_DOWNTIME_MINUTES : (incSlaHours || 0) * 60;
       var created = formatStoredIncidentDateTime(inc.date_time_opened || inc.startDT || inc.date_created || inc.date);
       var resolved = isLiveMetric ? '—' : formatStoredIncidentDateTime(inc.date_time_closed || inc.endDT || inc.downtimeEnd);
       var severity = String(inc.severity || 'Normal');
@@ -1204,7 +1204,7 @@ function openMetricDrillDown(metric, customerName, reportingCategory, extra) {
       // active incidents retain their open duration, but never show a breach.
       var isCriticalSeverity = severity.toLowerCase() === 'critical';
       var visibleSlaTargetMinutes = targetMinutes;
-      if (!isCriticalSeverity && actualMinutes > targetMinutes) targetMinutes = actualMinutes;
+      if (metric !== 'slaBreachChart' && !isCriticalSeverity && actualMinutes > targetMinutes) targetMinutes = actualMinutes;
       var breachDuration = isCriticalSeverity && actualMinutes > targetMinutes
         ? '+' + formatMetricDuration(actualMinutes - targetMinutes) : 'â€”';
       return '<tr data-incident-id="' + escapeMetricHtml(inc.id) + '">'
@@ -8597,30 +8597,21 @@ function _drawDowntimeArea(data) {
   });
 }
 
-// Per-incident SLA breach classification for the SLA Breach chart. Shared
-// with its drill-down so the chart and the drilled-down results always agree.
-function computeSlaBreachBucket(inc) {
-  var slaH = getIncidentSlaHours(inc);
-  var isClosed = inc.status === 'Closed' || inc.status === 'Resolved';
-  if (!isClosed) {
-    var elapsedH = (Date.now() - getIncidentOpenedTimestamp(inc)) / 3600000;
-    return elapsedH > slaH ? 'breached' : 'onTime';
-  }
-  // Closed incidents classify from the SAME recorded resolution duration
-  // (MTTR, else downtime — getIncResolutionMinutes) that this chart's own
-  // drill-down displays as Actual/Breach Duration. Using a re-derived
-  // opened-to-closed TIMESTAMP gap here instead used to disagree with that
-  // displayed duration whenever a ticket stayed open well past the actual
-  // recorded impact window (or was closed administratively sooner than the
-  // real recorded downtime) — e.g. a ticket closed within the hour but with
-  // 16+ hours of recorded downtime showed up as "on time", while another
-  // left open for days but with a few minutes of recorded downtime showed
-  // up as "breached", in both cases contradicting the very duration shown
-  // on that same drilled-down row.
-  return getIncResolutionMinutes(inc) > slaH * 60 ? 'breached' : 'onTime';
+// Per-incident classification for the dashboard's "Missed SLA" chart. Only
+// the actual recorded downtime matters (not MTTR, not elapsed time) — an
+// incident "misses SLA" here once its recorded downtime crosses 4 hours,
+// regardless of severity. Historian incidents are tracked separately and are
+// excluded here the same way they already are from Missed MTTR — this
+// returns null for them so they're never counted on either side of the
+// chart. Shared with the drill-down so the chart and the drilled-down
+// results always agree.
+var MISSED_SLA_DOWNTIME_MINUTES = 4 * 60;
+function computeDowntimeSlaBucket(inc) {
+  if (isCustomer360HistorianIncident(inc)) return null;
+  return getIncDowntimeMinutes(inc) > MISSED_SLA_DOWNTIME_MINUTES ? 'missed' : 'onTime';
 }
 
-// ── SLA BREACH BY SEVERITY (canvas) ───────────────────────
+// ── MISSED SLA — DOWNTIME > 4H (canvas) ───────────────────
 function _drawSLABreach(gridC, textC, textC2, data) {
   data = data || incidents;
   var el = document.getElementById('slaBreachChart');
@@ -8629,26 +8620,23 @@ function _drawSLABreach(gridC, textC, textC2, data) {
   var ctx = r.ctx, W = r.W, H = r.H;
   ctx.clearRect(0, 0, W, H);
 
-  // Medium and Normal have no SLA target at all, so they have nothing to be
-  // "on time" or "breached" against — this chart only covers Critical/High.
-  var sevs = ['Critical', 'High'];
-  var SLA_H = { Critical: 4, High: 12 };
-  var colors = { Critical: '#f75c7c', High: '#f7b94f' };
-
-  var onTime = { Critical: 0, High: 0 };
-  var breached = { Critical: 0, High: 0 };
-
+  var onTime = 0, missed = 0;
   data.forEach(function (i) {
-    if (sevs.indexOf(i.severity) < 0) return;
-    if (computeSlaBreachBucket(i) === 'breached') breached[i.severity]++;
-    else onTime[i.severity]++;
+    var bucket = computeDowntimeSlaBucket(i);
+    if (bucket === 'missed') missed++;
+    else if (bucket === 'onTime') onTime++;
   });
+
+  var bars = [
+    { label: 'On-time', count: onTime, breached: false },
+    { label: 'Missed SLA', count: missed, breached: true }
+  ];
 
   var pad = { t: 20, r: 16, b: 48, l: 36 };
   var cW = W - pad.l - pad.r, cH = H - pad.t - pad.b;
-  var n = sevs.length, gap = cW / n, barW = gap * 0.35;
+  var n = bars.length, gap = cW / n, barW = gap * 0.4;
 
-  var maxV = Math.max.apply(null, sevs.map(function (s) { return onTime[s] + breached[s]; })) || 1;
+  var maxV = Math.max(onTime, missed) || 1;
 
   // Grid lines
   for (var g = 0; g <= 4; g++) {
@@ -8664,50 +8652,37 @@ function _drawSLABreach(gridC, textC, textC2, data) {
   }
 
   var barRects = [];
-  sevs.forEach(function (sev, i) {
+  bars.forEach(function (b, i) {
     var cx = pad.l + (i + 0.5) * gap;
-    var col = colors[sev];
-    var total = onTime[sev] + breached[sev];
-    var bH = onTime[sev] > 0 ? (onTime[sev] / maxV) * cH : 0;
-    var rH = breached[sev] > 0 ? (breached[sev] / maxV) * cH : 0;
+    var bH = b.count > 0 ? (b.count / maxV) * cH : 0;
     var y0 = pad.t + cH;
 
-    // On-time bar (blue — paired against Breached's red; was green, but
-    // red/green was the only signal distinguishing the two bars, which is
-    // indistinguishable for red-green colorblind viewers)
+    // On-time bar is blue, Missed SLA is red — paired colors, not red/green,
+    // so the two states stay distinguishable for red-green colorblind viewers.
     if (bH > 0) {
       var grad = ctx.createLinearGradient(0, y0 - bH, 0, y0);
-      grad.addColorStop(0, 'rgba(79,142,247,0.9)'); grad.addColorStop(1, 'rgba(79,142,247,0.4)');
+      if (b.breached) {
+        grad.addColorStop(0, 'rgba(247,92,124,0.9)'); grad.addColorStop(1, 'rgba(247,92,124,0.5)');
+      } else {
+        grad.addColorStop(0, 'rgba(79,142,247,0.9)'); grad.addColorStop(1, 'rgba(79,142,247,0.4)');
+      }
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.rect(cx - barW, y0 - bH, barW, bH);
+      ctx.rect(cx - barW / 2, y0 - bH, barW, bH);
       ctx.fill();
-      barRects.push({ x: cx - barW, y: y0 - bH, w: barW, h: bH, severity: sev, breached: false, count: onTime[sev] });
-    }
-
-    // Breached bar (red)
-    if (rH > 0) {
-      var grad2 = ctx.createLinearGradient(0, y0 - bH - rH, 0, y0 - bH);
-      grad2.addColorStop(0, 'rgba(247,92,124,0.9)'); grad2.addColorStop(1, 'rgba(247,92,124,0.5)');
-      ctx.fillStyle = grad2;
-      ctx.beginPath();
-      ctx.rect(cx, y0 - rH, barW, rH);
-      ctx.fill();
-      barRects.push({ x: cx, y: y0 - rH, w: barW, h: rH, severity: sev, breached: true, count: breached[sev] });
+      barRects.push({ x: cx - barW / 2, y: y0 - bH, w: barW, h: bH, breached: b.breached, count: b.count });
     }
 
     // Label
     ctx.fillStyle = textC2; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(sev.substring(0, 4), cx, y0 + 14);
-    if (total > 0) {
-      ctx.fillStyle = textC; ctx.font = '9px sans-serif';
-      ctx.fillText(breached[sev] + '/' + total, cx, y0 + 26);
-    }
+    ctx.fillText(b.label, cx, y0 + 16);
+    ctx.fillStyle = textC; ctx.font = '9px sans-serif';
+    ctx.fillText(String(b.count), cx, y0 + 28);
   });
 
   // Legend
   var ly = H - 6;
-  [['On-time', 'rgba(79,142,247,0.8)'], ['Breached', 'rgba(247,92,124,0.8)']].forEach(function (item, i) {
+  [['On-time', 'rgba(79,142,247,0.8)'], ['Missed SLA', 'rgba(247,92,124,0.8)']].forEach(function (item, i) {
     var lx = W / 2 - 60 + i * 90;
     ctx.fillStyle = item[1];
     ctx.fillRect(lx, ly - 8, 10, 8);
@@ -8730,14 +8705,14 @@ function _drawSLABreach(gridC, textC, textC2, data) {
     var hit = findSlaBreachHit(e);
     if (!hit) { _hideTip(); el.style.cursor = 'default'; return; }
     el.style.cursor = 'pointer';
-    _showTip(el, '<b>' + hit.severity + ' — ' + (hit.breached ? 'Breached' : 'On-time') + '</b><br>'
+    _showTip(el, '<b>' + (hit.breached ? 'Missed SLA (Downtime > 4h)' : 'On-time') + '</b><br>'
       + '<span>' + hit.count + ' incident' + (hit.count === 1 ? '' : 's') + '</span>'
       + '<br><span style="color:#666;font-size:10px">Click to filter incidents</span>', e);
   };
   el.onclick = function (e) {
     var hit = findSlaBreachHit(e);
     if (!hit) return;
-    openMetricDrillDown('slaBreachChart', null, null, { severity: hit.severity, breached: hit.breached });
+    openMetricDrillDown('slaBreachChart', null, null, { breached: hit.breached });
   };
   el.onmouseleave = _hideTip;
 }

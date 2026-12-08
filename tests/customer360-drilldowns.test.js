@@ -41,8 +41,8 @@ test('c360Critical and c360Downtime predicates match buildC360Metrics exactly (n
 test('the metric whitelist, titles, actual-column header, and actual-minutes logic all recognize c360Critical/c360Downtime', () => {
   assert.match(frontend, /'historianDowntime', 'c360Critical', 'c360Downtime', 'slaBreachChart'/);
   assert.match(frontend, /c360Critical: 'Critical Incidents — Contributing',\s*\n\s*c360Downtime: 'Total Downtime — Contributing Incidents'/);
-  assert.match(frontend, /metric === 'resolutionAvg' \|\| metric === 'c360Downtime'\) \? 'Actual Downtime' : 'Actual Duration';/);
-  assert.match(frontend, /metric === 'resolutionAvg' \|\| metric === 'c360Downtime'\) \? getIncDowntimeMinutes\(inc\)/);
+  assert.match(frontend, /metric === 'resolutionAvg' \|\| metric === 'c360Downtime' \|\| metric === 'slaBreachChart'\) \? 'Actual Downtime' : 'Actual Duration';/);
+  assert.match(frontend, /metric === 'resolutionAvg' \|\| metric === 'c360Downtime' \|\| metric === 'slaBreachChart'\) \? getIncDowntimeMinutes\(inc\)/);
 });
 
 // Monthly Incident Trend and Area Breakdown previously had zero interactivity

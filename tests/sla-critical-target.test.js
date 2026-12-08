@@ -30,8 +30,8 @@ test('getSLAInfo (the incidents-table SLA badge) returns an explicit "no SLA" st
   assert.match(frontend, /const slaH = getIncidentSlaHours\(inc\);\s*\n\s*if \(slaH === null\) return \{ cls: 'sla-na', label: '—', title: 'No SLA applies to this severity' \};/);
 });
 
-test('the SLA Breach by Severity chart only tracks Critical/High — Medium/Normal have no bar, no legend entry, and are skipped before ever reaching computeSlaBreachBucket', () => {
-  assert.match(frontend, /var sevs = \['Critical', 'High'\];\s*\n\s*var SLA_H = \{ Critical: 4, High: 12 \};\s*\n\s*var colors = \{ Critical: '#f75c7c', High: '#f7b94f' \};\s*\n\s*\n\s*var onTime = \{ Critical: 0, High: 0 \};\s*\n\s*var breached = \{ Critical: 0, High: 0 \};\s*\n\s*\n\s*data\.forEach\(function \(i\) \{\s*\n\s*if \(sevs\.indexOf\(i\.severity\) < 0\) return;/);
+test('the Missed SLA chart tracks downtime over 4 hours across every severity (not just Critical/High), excluding Historian incidents via computeDowntimeSlaBucket', () => {
+  assert.match(frontend, /var MISSED_SLA_DOWNTIME_MINUTES = 4 \* 60;\s*\n\s*function computeDowntimeSlaBucket\(inc\) \{\s*\n\s*if \(isCustomer360HistorianIncident\(inc\)\) return null;\s*\n\s*return getIncDowntimeMinutes\(inc\) > MISSED_SLA_DOWNTIME_MINUTES \? 'missed' : 'onTime';/);
 });
 
 test('renderSlaCountdown (Dashboard widget) filters out any incident whose severity has no SLA target before building the countdown list', () => {
@@ -43,7 +43,7 @@ test('buildC360Metrics (Customer 360) no longer counts a Medium/Normal open inci
 });
 
 test('the dashboard metric drill-down modal (open/sla/byAreaOpen rows) shows "No SLA" in the target column instead of a misleading 0m when the incident\'s severity has no SLA target', () => {
-  assert.match(frontend, /var incSlaHours = getIncidentSlaHours\(inc\);\s*\n\s*var hasSlaTarget = metric === 'mttd' \|\| incSlaHours !== null;\s*\n\s*var targetMinutes = metric === 'mttd' \? MTTD_SLA_MINUTES : \(incSlaHours \|\| 0\) \* 60;/);
+  assert.match(frontend, /var incSlaHours = getIncidentSlaHours\(inc\);\s*\n\s*var hasSlaTarget = metric === 'mttd' \|\| metric === 'slaBreachChart' \|\| incSlaHours !== null;\s*\n\s*var targetMinutes = metric === 'mttd' \? MTTD_SLA_MINUTES : metric === 'slaBreachChart' \? MISSED_SLA_DOWNTIME_MINUTES : \(incSlaHours \|\| 0\) \* 60;/);
   assert.match(frontend, /\(hasSlaTarget \? formatMetricDuration\(visibleSlaTargetMinutes\) : 'No SLA'\)/);
 });
 

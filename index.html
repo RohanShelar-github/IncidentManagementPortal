@@ -590,8 +590,8 @@
 <div class="chart-card lc-half" data-card-id="chartSlaBreachBySeverity">
 <div class="chart-header">
 <div>
-<div class="chart-title">SLA Breach by Severity</div>
-<div class="chart-sub">Breached vs on-time per severity level</div>
+<div class="chart-title">Missed SLA</div>
+<div class="chart-sub">Incidents with downtime over 4 hours (excl. Historian)</div>
 </div>
 </div>
 <div class="chart-container" style="height:200px"><canvas id="slaBreachChart"></canvas></div>
@@ -2839,5 +2839,5 @@
 <div class="ai-chat-suggestions"><button onclick="askAiSuggestion(this)">Show open Critical incidents</button><button onclick="askAiSuggestion(this)">Summarize recent incidents</button></div>
 <footer class="ai-chat-compose"><textarea id="aiChatInput" rows="2" maxlength="2000" placeholder="Ask about incidents..." onkeydown="handleAiChatKey(event)"></textarea><button id="aiChatSend" onclick="sendAiChatMessage()">Send</button></footer>
 </section>
-<script src="./js/reportingMetrics.js"></script><script src="./js/incidentReportExcel.js"></script><script src="./js/app.js?v=20261201-ngc-notified-customer"></script><script src="./config/config.js"></script></body>
+<script src="./js/reportingMetrics.js"></script><script src="./js/incidentReportExcel.js"></script><script src="./js/app.js?v=20261208-missed-sla-chart"></script><script src="./config/config.js"></script></body>
 </html>
