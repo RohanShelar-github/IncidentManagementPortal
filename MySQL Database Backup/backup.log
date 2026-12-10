@@ -1526,3 +1526,24 @@ Backup and cleanup completed.
 Verifying the new backup restores cleanly and matches live row counts... 
 Skipping verification — last run was less than 7 day(s) ago. Pass --force to run anyway.
 Staging backup files for git... 
+warning: in the working copy of 'MySQL Database Backup/backup.log', LF will be replaced by CRLF the next time Git touches it
+[Dev 243ae0d] Automated database backup
+ 2 files changed, 1053 insertions(+)
+ create mode 100644 MySQL Database Backup/incident_management_db_2026-12-09_02-00-03.sql
+Pushing to origin main... 
+Everything up-to-date
+Backup committed and pushed successfully. 
+ 
+===== Fri 12/11/2026  2:00:03.36 ===== 
+Running database dump... 
+===== Fri 12/11/2026  2:00:04.05 ===== 
+Starting backup of database: incident_management_db 
+Backup successful: C:\Incident Management Portal\MySQL Database Backup\incident_management_db_2026-12-11_02-00-04.sql 
+Deleting backups older than 2 days... 
+Backup and cleanup completed. 
+ 
+Verifying the new backup restores cleanly and matches live row counts... 
+Verifying backup file: C:\Incident Management Portal\MySQL Database Backup\incident_management_db_2026-12-11_02-00-04.sql
+Backup verification error: Access denied for user 'root'@'localhost' (using password: NO)
+WARNING: Backup verification failed - see the table above for details. Continuing to back up the file anyway. 
+Staging backup files for git... 
