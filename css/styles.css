@@ -2159,7 +2159,7 @@
 
   /* ─── BREADCRUMBS ────────────────────────────────────── */
   .breadcrumb {
-    display: flex;
+    display: none;
     align-items: center;
     gap: 6px;
     font-family: var(--font-mono);
