@@ -29,13 +29,17 @@ set BACKUP_FILE=%BACKUP_DIR%\%DB_NAME%_%TIMESTAMP%.sql
 echo ===== %date% %time% ===== >> "%LOG_FILE%"
 echo Starting backup of database: %DB_NAME% >> "%LOG_FILE%"
 
-"%MYSQL_BIN%\mysqldump.exe" -u%DB_USER% -p%DB_PASS% %DB_NAME% > "%BACKUP_FILE%"
+set ERR_FILE=%TEMP%\mysql_backup_err_%RANDOM%.txt
+"%MYSQL_BIN%\mysqldump.exe" -u%DB_USER% -p%DB_PASS% %DB_NAME% > "%BACKUP_FILE%" 2> "%ERR_FILE%"
 
 if %ERRORLEVEL% NEQ 0 (
     echo ERROR: Backup failed for %DB_NAME% >> "%LOG_FILE%"
+    type "%ERR_FILE%" >> "%LOG_FILE%"
+    del "%ERR_FILE%" 2>nul
     exit /b 1
 ) else (
     echo Backup successful: %BACKUP_FILE% >> "%LOG_FILE%"
+    del "%ERR_FILE%" 2>nul
 )
 
 REM Optional: compress the backup using 7-Zip if available
