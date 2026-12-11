@@ -7207,6 +7207,8 @@ function saveIncident() {
 
 // ─── USERS ────────────────────────────────────────────────────
 let userFilter = 'all';
+let userSortCol = null;
+let userSortDir = 'asc';
 
 function filterUsers(role, el) {
   userFilter = role;
@@ -7215,9 +7217,45 @@ function filterUsers(role, el) {
   renderUsersTable();
 }
 
+function sortUsers(col) {
+  if (userSortCol === col) {
+    userSortDir = userSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    userSortCol = col;
+    userSortDir = 'asc';
+  }
+  renderUsersTable();
+}
+
 function renderUsersTable() {
   const filtered = userFilter === 'all' ? users : users.filter(u => u.role === userFilter);
   const roleLabels = Object.fromEntries(roles.map(r => [r.key, r.name]));
+  function getUserSortValue(u, col) {
+    if (col === 'name') return String(u.name || '').toLowerCase();
+    if (col === 'email') return String(u.email || '').toLowerCase();
+    if (col === 'role') return String(roleLabels[u.role] || u.role || '').toLowerCase();
+    if (col === 'incidents') return Number(u.incidents) || 0;
+    if (col === 'lastActive') {
+      if (!u.lastActive || u.lastActive === 'Not tracked') return -Infinity;
+      var t = new Date(String(u.lastActive).replace(' ', 'T')).getTime();
+      return Number.isFinite(t) ? t : -Infinity;
+    }
+    if (col === 'active') return u.active ? 1 : 0;
+    return '';
+  }
+  const sorted = userSortCol ? filtered.slice().sort(function (a, b) {
+    var av = getUserSortValue(a, userSortCol);
+    var bv = getUserSortValue(b, userSortCol);
+    if (av < bv) return userSortDir === 'asc' ? -1 : 1;
+    if (av > bv) return userSortDir === 'asc' ? 1 : -1;
+    return 0;
+  }) : filtered;
+  document.querySelectorAll('.user-sort-th').forEach(function (th) {
+    var col = th.dataset.col;
+    var arrow = col === userSortCol ? (userSortDir === 'asc' ? ' ↑' : ' ↓') : '';
+    th.textContent = th.textContent.replace(/ [↑↓]$/, '') + arrow;
+    th.style.color = col === userSortCol ? 'var(--accent)' : '';
+  });
   // Map role color names to badge classes / inline styles dynamically
   const COLOR_TO_BADGE = { purple: 'badge-medium', green: 'badge-low', yellow: 'badge-high', red: 'badge-critical', blue: 'badge-medium', gray: 'badge-closed', orange: 'badge-critical' };
   const getRoleBadgeStyle = (roleKey) => {
@@ -7237,7 +7275,7 @@ function renderUsersTable() {
     if (!Number.isFinite(date.getTime())) return String(value);
     return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
-  var _ut = document.getElementById('usersTable'); if (_ut) _ut.innerHTML = filtered.map(u => `
+  var _ut = document.getElementById('usersTable'); if (_ut) _ut.innerHTML = sorted.map(u => `
     <tr>
       <td>
         <div style="display:flex;align-items:center;gap:10px">

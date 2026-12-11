@@ -1017,12 +1017,12 @@
 <table>
 <thead>
 <tr>
-<th>User</th>
-<th>Email</th>
-<th>Role</th>
-<th>Assigned Incidents</th>
-<th>Last Active</th>
-<th>Status</th>
+<th class="user-sort-th" data-col="name" onclick="sortUsers('name')" style="cursor:pointer;user-select:none">User</th>
+<th class="user-sort-th" data-col="email" onclick="sortUsers('email')" style="cursor:pointer;user-select:none">Email</th>
+<th class="user-sort-th" data-col="role" onclick="sortUsers('role')" style="cursor:pointer;user-select:none">Role</th>
+<th class="user-sort-th" data-col="incidents" onclick="sortUsers('incidents')" style="cursor:pointer;user-select:none;white-space:nowrap">Assigned Incidents</th>
+<th class="user-sort-th" data-col="lastActive" onclick="sortUsers('lastActive')" style="cursor:pointer;user-select:none;white-space:nowrap">Last Active</th>
+<th class="user-sort-th" data-col="active" onclick="sortUsers('active')" style="cursor:pointer;user-select:none">Status</th>
 <th>Actions</th>
 </tr>
 </thead>
@@ -2839,5 +2839,5 @@
 <div class="ai-chat-suggestions"><button onclick="askAiSuggestion(this)">Show open Critical incidents</button><button onclick="askAiSuggestion(this)">Summarize recent incidents</button></div>
 <footer class="ai-chat-compose"><textarea id="aiChatInput" rows="2" maxlength="2000" placeholder="Ask about incidents..." onkeydown="handleAiChatKey(event)"></textarea><button id="aiChatSend" onclick="sendAiChatMessage()">Send</button></footer>
 </section>
-<script src="./js/reportingMetrics.js"></script><script src="./js/incidentReportExcel.js"></script><script src="./js/app.js?v=20261208-missed-sla-chart"></script><script src="./config/config.js"></script></body>
+<script src="./js/reportingMetrics.js"></script><script src="./js/incidentReportExcel.js"></script><script src="./js/app.js?v=20261211-user-table-sort"></script><script src="./config/config.js"></script></body>
 </html>
