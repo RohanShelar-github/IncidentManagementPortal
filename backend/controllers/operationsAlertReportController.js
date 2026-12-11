@@ -29,6 +29,19 @@ const { getIssueSummary, jiraConfigured } = require('../services/jiraService');
 const alertSeverityCache = new Map(); // messageId -> { severity, expiresAt }
 const ALERT_SEVERITY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+// The full report is expensive to build (paginated Graph mailbox fetch, one
+// live Jira call per distinct ticket, a body fetch per still-unresolved
+// alert's severity) — often several seconds. Most page visits (navigating
+// back to this tab, a second admin opening it moments later) ask for the
+// exact same "days" window, so a short-lived cache per window lets those
+// loads return instantly instead of redoing all of that work. Any action
+// that changes what the report would show (comment, resolve, ticket status,
+// incident sub-status, delete) clears it immediately so the next load is
+// never stale after a user's own edit — the TTL only covers the gap between
+// unrelated page visits, not after something actually changed.
+const reportCache = new Map(); // days -> { payload, expiresAt }
+const REPORT_CACHE_TTL_MS = 60 * 1000;
+
 // Jira ('Customer Raised Tickets') included alongside the monitoring alert
 // providers — see operationsAlertGroupingService.alertFingerprint for how
 // tickets are grouped by their issue key rather than subject text.
@@ -65,6 +78,12 @@ async function fetchRecentAlertMessages(sinceMs) {
 const getAlertComplianceReport = async (req, res) => {
   try {
     const days = Math.min(Math.max(Number.parseInt(req.query.days, 10) || 14, 1), 90);
+    const forceRefresh = req.query.force === '1';
+    const cached = reportCache.get(days);
+    if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+      return res.json(cached.payload);
+    }
+
     const sinceMs = Date.now() - days * 24 * 60 * 60 * 1000;
 
     const rawMessages = await fetchRecentAlertMessages(sinceMs);
@@ -299,7 +318,9 @@ const getAlertComplianceReport = async (req, res) => {
       manuallyResolved: report.filter((r) => r.state === 'manually_resolved').length
     };
 
-    res.json({ success: true, data: report, summary, windowDays: days });
+    const payload = { success: true, data: report, summary, windowDays: days };
+    reportCache.set(days, { payload, expiresAt: Date.now() + REPORT_CACHE_TTL_MS });
+    res.json(payload);
   } catch (error) {
     console.error('Alert compliance report error:', error.message);
     res.status(502).json({ success: false, message: 'Unable to build the Alert Compliance report.' });
@@ -358,6 +379,7 @@ const addAlertComment = async (req, res) => {
       'INSERT INTO operations_alert_comments (fingerprint_key, alert_fingerprint, comment_text, created_by) VALUES (?, ?, ?, ?)',
       [key, fingerprint.slice(0, 1000) || null, commentText, req.user.id]
     );
+    reportCache.clear();
 
     const actorName = req.user.name || req.user.email || 'A user';
     await notifyUsers({
@@ -419,6 +441,7 @@ const resolveAlertManually = async (req, res) => {
       'INSERT INTO operations_alert_comments (fingerprint_key, alert_fingerprint, comment_text, is_resolution, created_by) VALUES (?, ?, ?, 1, ?)',
       [key, fingerprint.slice(0, 1000) || null, commentText, req.user.id]
     );
+    reportCache.clear();
     res.status(201).json({
       success: true,
       message: 'Alert marked as resolved',
@@ -454,6 +477,7 @@ const updateTicketStatus = async (req, res) => {
        ON DUPLICATE KEY UPDATE status = VALUES(status), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP`,
       [key, fingerprint.slice(0, 1000) || null, status, req.user.id]
     );
+    reportCache.clear();
     res.json({ success: true, message: 'Ticket status updated', data: { status } });
   } catch (error) {
     console.error('Update ticket status error:', error.message);
@@ -504,6 +528,7 @@ const updateIncidentSubstatus = async (req, res) => {
        ON DUPLICATE KEY UPDATE substatus = VALUES(substatus), incident_ref = VALUES(incident_ref), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP`,
       [key, fingerprint.slice(0, 1000) || null, substatus, incidentRef || null, req.user.id]
     );
+    reportCache.clear();
     res.json({ success: true, message: 'Incident sub-status updated', data: { substatus, incidentRef: incidentRef || null } });
   } catch (error) {
     console.error('Update incident sub-status error:', error.message);
@@ -549,6 +574,7 @@ const deleteAlert = async (req, res) => {
        ON DUPLICATE KEY UPDATE deleted_by = VALUES(deleted_by), deleted_at = CURRENT_TIMESTAMP`,
       values
     );
+    reportCache.clear();
     res.json({
       success: true,
       message: items.length === 1 ? 'Alert removed from the report' : items.length + ' alerts removed from the report',

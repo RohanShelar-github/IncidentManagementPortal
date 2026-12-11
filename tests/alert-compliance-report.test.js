@@ -162,10 +162,34 @@ test('navigateInternal, switchRole, and PERM_LABELS all recognize the alertCompl
 });
 
 test('the report fetch and render functions exist and call the real endpoint', () => {
-  assert.match(frontend, /function loadAlertComplianceReport\(\) \{/);
+  assert.match(frontend, /function loadAlertComplianceReport\(force\) \{/);
   assert.match(frontend, /API_BASE_URL \+ '\/operations-alerts\?days=' \+ encodeURIComponent\(days\)/);
   assert.match(frontend, /function renderAlertComplianceTable\(\) \{/);
   assert.match(frontend, /function acOpenIncident\(incidentRef\) \{/);
+});
+
+test('a manual refresh of the Alert Compliance page bypasses the server cache (force=1), while navigating to or filtering the page does not', () => {
+  assert.match(frontend, /if \(page === 'alertCompliance'\) \{ loadAlertComplianceReport\(true\); return; \}/);
+  assert.match(frontend, /if \(force\) url \+= '&force=1';/);
+});
+
+test('reloading the same days window keeps the existing rows visible (no blanking to the loading spinner) while a fresh/cached copy loads in the background', () => {
+  assert.match(frontend, /let alertComplianceLastLoadedDays = null;/);
+  assert.match(frontend, /const keepStaleRows = alertComplianceReportData\.length && alertComplianceLastLoadedDays === days;/);
+  assert.match(frontend, /if \(tbody && !keepStaleRows\) tbody\.innerHTML = '<tr><td colspan="' \+ colCount \+ '" style="text-align:center;color:var\(--text-muted\);padding:20px">Loading alert activity/);
+  assert.match(frontend, /alertComplianceLastLoadedDays = days;/);
+});
+
+test('getAlertComplianceReport caches the built report per days window for a short TTL, serves it instantly on a repeat request, and lets an explicit force=1 bypass it', () => {
+  assert.match(reportController, /const reportCache = new Map\(\); \/\/ days -> \{ payload, expiresAt \}/);
+  assert.match(reportController, /const REPORT_CACHE_TTL_MS = 60 \* 1000;/);
+  assert.match(reportController, /const forceRefresh = req\.query\.force === '1';\s*\n\s*const cached = reportCache\.get\(days\);\s*\n\s*if \(!forceRefresh && cached && cached\.expiresAt > Date\.now\(\)\) \{\s*\n\s*return res\.json\(cached\.payload\);\s*\n\s*\}/);
+  assert.match(reportController, /reportCache\.set\(days, \{ payload, expiresAt: Date\.now\(\) \+ REPORT_CACHE_TTL_MS \}\);/);
+});
+
+test('every write endpoint (comment, resolve, ticket status, incident sub-status, delete) clears the report cache so the next load is never stale after a user\'s own edit', () => {
+  const occurrences = (reportController.match(/reportCache\.clear\(\);/g) || []).length;
+  assert.equal(occurrences, 5, 'addAlertComment, resolveAlertManually, updateTicketStatus, updateIncidentSubstatus, and deleteAlert must all clear the cache');
 });
 
 test('fingerprintKey is a stable SHA-256 hex hash of the group fingerprint', () => {
@@ -693,7 +717,7 @@ test('acDeleteSelectedAlerts confirms once (via the shared acRequestDelete helpe
 
 test('loadAlertComplianceReport resets the selection and uses a permission-aware colspan for the loading/error placeholder rows', () => {
   assert.match(frontend, /const colCount = hasPermission\('delete_alert_compliance_alerts'\) \? 10 : 9;/);
-  assert.match(frontend, /acSelectedAlerts\.clear\(\);\s*\n\s*acCurrentPage = 1;\s*\n\s*if \(tbody\) tbody\.innerHTML = '<tr><td colspan="' \+ colCount \+ '"/);
+  assert.match(frontend, /acSelectedAlerts\.clear\(\);\s*\n\s*acCurrentPage = 1;\s*\n\s*const keepStaleRows[\s\S]{0,200}if \(tbody && !keepStaleRows\) tbody\.innerHTML = '<tr><td colspan="' \+ colCount \+ '"/);
 });
 
 // ── Requirement: delete icon matching the rest of the app, in the table too ──
@@ -744,7 +768,7 @@ test('acRenderPagination builds prev/next and numbered page buttons into acPagin
 });
 
 test('loadAlertComplianceReport and acFilterByState both reset acCurrentPage back to 1', () => {
-  assert.match(frontend, /acSelectedAlerts\.clear\(\);\s*\n\s*acCurrentPage = 1;\s*\n\s*if \(tbody\) tbody\.innerHTML = '<tr><td colspan="' \+ colCount \+ '" style="text-align:center;color:var\(--text-muted\);padding:20px">Loading alert activity/);
+  assert.match(frontend, /acSelectedAlerts\.clear\(\);\s*\n\s*acCurrentPage = 1;\s*\n\s*const keepStaleRows[\s\S]{0,200}if \(tbody && !keepStaleRows\) tbody\.innerHTML = '<tr><td colspan="' \+ colCount \+ '" style="text-align:center;color:var\(--text-muted\);padding:20px">Loading alert activity/);
   assert.match(frontend, /function acFilterByState\(state\) \{[\s\S]{0,150}acCurrentPage = 1;\s*\n\s*renderAlertComplianceTable\(\);\s*\n\}/);
 });
 

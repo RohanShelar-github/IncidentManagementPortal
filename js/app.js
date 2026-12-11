@@ -7907,7 +7907,7 @@ function renderPageAfterRefresh(page) {
     else _showC360Picker();
     return;
   }
-  if (page === 'alertCompliance') { loadAlertComplianceReport(); return; }
+  if (page === 'alertCompliance') { loadAlertComplianceReport(true); return; }
 }
 
 function refreshPageContent(event, page) {
@@ -12828,7 +12828,14 @@ function acCategoryLabel(category) {
 let alertComplianceReportData = [];
 let alertComplianceReportSummary = null;
 
-function loadAlertComplianceReport() {
+// Which "days" window alertComplianceReportData currently holds — lets a
+// reload keep showing that data (instead of blanking to a spinner) while a
+// background-cached or fresh copy of the SAME window is fetched. A changed
+// days filter always falls back to the spinner since the visible rows
+// wouldn't match the new window anyway.
+let alertComplianceLastLoadedDays = null;
+
+function loadAlertComplianceReport(force) {
   if (!hasPermission('view_alert_compliance_report')) return;
   const token = sessionStorage.getItem(window.APP_CONFIG.JWT_TOKEN_KEY);
   if (!token) { showToast('Not authenticated. Please login first.', 'error'); return; }
@@ -12838,8 +12845,11 @@ function loadAlertComplianceReport() {
   const colCount = hasPermission('delete_alert_compliance_alerts') ? 10 : 9;
   acSelectedAlerts.clear();
   acCurrentPage = 1;
-  if (tbody) tbody.innerHTML = '<tr><td colspan="' + colCount + '" style="text-align:center;color:var(--text-muted);padding:20px">Loading alert activity…</td></tr>';
-  fetch(window.APP_CONFIG.API_BASE_URL + '/operations-alerts?days=' + encodeURIComponent(days), {
+  const keepStaleRows = alertComplianceReportData.length && alertComplianceLastLoadedDays === days;
+  if (tbody && !keepStaleRows) tbody.innerHTML = '<tr><td colspan="' + colCount + '" style="text-align:center;color:var(--text-muted);padding:20px">Loading alert activity…</td></tr>';
+  let url = window.APP_CONFIG.API_BASE_URL + '/operations-alerts?days=' + encodeURIComponent(days);
+  if (force) url += '&force=1';
+  fetch(url, {
     headers: { Authorization: 'Bearer ' + token }
   })
     .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
@@ -12847,6 +12857,7 @@ function loadAlertComplianceReport() {
       if (!result.ok || !result.data.success) throw new Error(result.data.message || 'Unable to load the Alert Compliance report');
       alertComplianceReportData = result.data.data || [];
       alertComplianceReportSummary = result.data.summary || null;
+      alertComplianceLastLoadedDays = days;
       populateAlertComplianceCustomerFilter();
       renderAlertComplianceSummary();
       renderAlertComplianceTable();
@@ -12854,7 +12865,7 @@ function loadAlertComplianceReport() {
     .catch(function (err) {
       console.error('Alert compliance report error:', err);
       showToast(err.message || 'Unable to load the Alert Compliance report', 'error');
-      if (tbody) tbody.innerHTML = '<tr><td colspan="' + colCount + '" style="text-align:center;color:var(--danger);padding:20px">Failed to load alert activity</td></tr>';
+      if (!keepStaleRows && tbody) tbody.innerHTML = '<tr><td colspan="' + colCount + '" style="text-align:center;color:var(--danger);padding:20px">Failed to load alert activity</td></tr>';
     });
 }
 
