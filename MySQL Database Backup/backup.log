@@ -1547,3 +1547,58 @@ Verifying backup file: C:\Incident Management Portal\MySQL Database Backup\incid
 Backup verification error: Access denied for user 'root'@'localhost' (using password: NO)
 WARNING: Backup verification failed - see the table above for details. Continuing to back up the file anyway. 
 Staging backup files for git... 
+warning: in the working copy of 'MySQL Database Backup/backup.log', LF will be replaced by CRLF the next time Git touches it
+[Dev d96f4c3] Automated database backup
+ 2 files changed, 1055 insertions(+)
+ create mode 100644 MySQL Database Backup/incident_management_db_2026-12-11_02-00-04.sql
+Pushing to origin main... 
+Everything up-to-date
+Backup committed and pushed successfully. 
+ 
+===== Sun 12/13/2026  2:00:03.02 ===== 
+Running database dump... 
+===== Sun 12/13/2026  2:00:03.94 ===== 
+Starting backup of database: incident_management_db 
+Backup successful: C:\Incident Management Portal\MySQL Database Backup\incident_management_db_2026-12-13_02-00-03.sql 
+Deleting backups older than 2 days... 
+Backup and cleanup completed. 
+ 
+Verifying the new backup restores cleanly and matches live row counts... 
+Verifying backup file: C:\Incident Management Portal\MySQL Database Backup\incident_management_db_2026-12-13_02-00-03.sql
+Restoring dump into throwaway database "incident_management_db_backup_verify"...
+mysql: [Warning] Using a password on the command line interface can be insecure.
+┌─────────┬────────────────────────────────────────────┬──────┬────────┬───────┐
+│ (index) │ table                                      │ live │ backup │ match │
+├─────────┼────────────────────────────────────────────┼──────┼────────┼───────┤
+│ 0       │ 'activity_logs'                            │ 891  │ 891    │ 'OK'  │
+│ 1       │ 'app_settings'                             │ 0    │ 0      │ 'OK'  │
+│ 2       │ 'area'                                     │ 22   │ 22     │ 'OK'  │
+│ 3       │ 'coralogix_alert_snoozes'                  │ 0    │ 0      │ 'OK'  │
+│ 4       │ 'customer_email_recipient_configs'         │ 17   │ 17     │ 'OK'  │
+│ 5       │ 'customer_jira_project_code_audit'         │ 18   │ 18     │ 'OK'  │
+│ 6       │ 'customers'                                │ 30   │ 30     │ 'OK'  │
+│ 7       │ 'email_recipient_directory'                │ 76   │ 76     │ 'OK'  │
+│ 8       │ 'incident_drafts'                          │ 79   │ 79     │ 'OK'  │
+│ 9       │ 'incident_email_messages'                  │ 252  │ 252    │ 'OK'  │
+│ 10      │ 'incident_email_threads'                   │ 137  │ 137    │ 'OK'  │
+│ 11      │ 'incident_legacy_metadata'                 │ 0    │ 0      │ 'OK'  │
+│ 12      │ 'incident_ref_normalization_audit'         │ 70   │ 70     │ 'OK'  │
+│ 13      │ 'incident_tags'                            │ 2    │ 2      │ 'OK'  │
+│ 14      │ 'incidents'                                │ 426  │ 426    │ 'OK'  │
+│ 15      │ 'notifications'                            │ 4818 │ 4818   │ 'OK'  │
+│ 16      │ 'operations_alert_comments'                │ 173  │ 173    │ 'OK'  │
+│ 17      │ 'operations_alert_deletions'               │ 54   │ 54     │ 'OK'  │
+│ 18      │ 'operations_alert_incident_substatus'      │ 53   │ 53     │ 'OK'  │
+│ 19      │ 'operations_alert_ticket_status'           │ 22   │ 22     │ 'OK'  │
+│ 20      │ 'operations_email_incident_audit'          │ 374  │ 374    │ 'OK'  │
+│ 21      │ 'operations_ngc_running_tag_notifications' │ 0    │ 0      │ 'OK'  │
+│ 22      │ 'permissions'                              │ 35   │ 35     │ 'OK'  │
+│ 23      │ 'role_permissions'                         │ 165  │ 165    │ 'OK'  │
+│ 24      │ 'roles'                                    │ 7    │ 7      │ 'OK'  │
+│ 25      │ 'schema_migrations'                        │ 44   │ 44     │ 'OK'  │
+│ 26      │ 'user_email_signatures'                    │ 4    │ 4      │ 'OK'  │
+│ 27      │ 'users'                                    │ 22   │ 22     │ 'OK'  │
+└─────────┴────────────────────────────────────────────┴──────┴────────┴───────┘
+Verification result email sent to babai_chatterjee@magicsoftware.com,rohan_shelar@magicsoftware.com
+BACKUP VERIFICATION PASSED: every table in the backup matches the live database row-for-row.
+Staging backup files for git... 
