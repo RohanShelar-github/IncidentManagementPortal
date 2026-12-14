@@ -1732,10 +1732,10 @@ function buildC360PickerCard(name, health) {
   var dot = d.critical > 0 ? '#f75c7c' : d.open > 0 ? '#f7b94f' : '#2dd4a0';
   var statusLabel = d.critical > 0 ? 'Critical' : d.open > 0 ? 'At Risk' : 'Healthy';
   var record = customerRecords.find(function (c) { return c.customer_name === name; });
-  var locationParts = [];
-  if (record && record.region) locationParts.push(escapeMetricHtml(record.region));
-  if (record && record.customer_branch) locationParts.push(escapeMetricHtml(record.customer_branch));
-  var locationLine = locationParts.length ? '<div style="font-size:10.5px;color:var(--text-muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + locationParts.join(' · ') + '</div>' : '';
+  var locationChips = '';
+  if (record && record.region) locationChips += '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">' + escapeMetricHtml(record.region) + '</span>';
+  if (record && record.customer_branch) locationChips += '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">' + escapeMetricHtml(record.customer_branch) + '</span>';
+  var locationLine = locationChips ? '<div style="display:flex;gap:6px;margin-bottom:6px">' + locationChips + '</div>' : '';
   var card = document.createElement('div');
   card.style.cssText = 'padding:12px 14px;border-radius:10px;border:1px solid var(--border);cursor:pointer;background:var(--surface2);transition:all .15s';
   card.onmouseenter = function () { this.style.borderColor = dot; this.style.background = 'rgba(79,142,247,0.06)'; };
