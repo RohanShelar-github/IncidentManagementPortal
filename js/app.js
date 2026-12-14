@@ -1732,8 +1732,10 @@ function buildC360PickerCard(name, health) {
   var dot = d.critical > 0 ? '#f75c7c' : d.open > 0 ? '#f7b94f' : '#2dd4a0';
   var statusLabel = d.critical > 0 ? 'Critical' : d.open > 0 ? 'At Risk' : 'Healthy';
   var record = customerRecords.find(function (c) { return c.customer_name === name; });
-  var isInternal = Boolean(record && record.is_internal);
-  var internalBadge = isInternal ? ' <span class="badge badge-medium" style="font-size:9px;padding:1px 6px;vertical-align:middle">INTERNAL</span>' : '';
+  var locationParts = [];
+  if (record && record.region) locationParts.push(escapeMetricHtml(record.region));
+  if (record && record.customer_branch) locationParts.push(escapeMetricHtml(record.customer_branch));
+  var locationLine = locationParts.length ? '<div style="font-size:10.5px;color:var(--text-muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + locationParts.join(' · ') + '</div>' : '';
   var card = document.createElement('div');
   card.style.cssText = 'padding:12px 14px;border-radius:10px;border:1px solid var(--border);cursor:pointer;background:var(--surface2);transition:all .15s';
   card.onmouseenter = function () { this.style.borderColor = dot; this.style.background = 'rgba(79,142,247,0.06)'; };
@@ -1744,8 +1746,9 @@ function buildC360PickerCard(name, health) {
   };
   card.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
     + '<div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,rgba(79,142,247,0.2),rgba(124,92,247,0.15));display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--accent)">' + name.substring(0, 2).toUpperCase() + '</div>'
-    + '<div style="flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + name + internalBadge + '</div>'
+    + '<div style="flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + name + '</div>'
     + '<span style="width:7px;height:7px;border-radius:50%;background:' + dot + ';flex-shrink:0"></span></div>'
+    + locationLine
     + '<div style="display:flex;gap:8px;font-size:11px"><span style="color:var(--text-muted)">' + d.total + ' incidents</span>'
     + '<span style="color:' + dot + ';font-weight:600">' + statusLabel + '</span></div>';
   return card;
@@ -1767,10 +1770,14 @@ function filterC360Picker(q) {
   // incident's free-text customer field, not yet in master data) both
   // still show up, correctly grouped by stage.
   var stageByName = {};
-  customerRecords.forEach(function (c) { stageByName[c.customer_name] = c.environment_stage || ''; });
+  var internalNames = {};
+  customerRecords.forEach(function (c) {
+    stageByName[c.customer_name] = c.environment_stage || '';
+    if (c.is_internal) internalNames[c.customer_name] = true;
+  });
   var allNames = Object.keys(custMap);
   customerRecords.forEach(function (c) { if (allNames.indexOf(c.customer_name) < 0) allNames.push(c.customer_name); });
-  var filteredNames = allNames.filter(function (c) { return !q || c.toLowerCase().includes(q); }).sort();
+  var filteredNames = allNames.filter(function (c) { return !internalNames[c] && (!q || c.toLowerCase().includes(q)); }).sort();
 
   if (!filteredNames.length) {
     list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px">No customers found</div>';

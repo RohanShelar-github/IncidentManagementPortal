@@ -102,9 +102,10 @@ test('the Customer 360 picker list container is a flex column (not a fixed 2-col
   assert.match(html, /<div id="c360PickerList" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:18px"><\/div>/);
 });
 
-test('filterC360Picker sources the full customer list from customerRecords (not just customers with incidents), merging in incident-derived health stats and defaulting missing ones to zero', () => {
-  assert.match(frontend, /var stageByName = \{\};\s*\n\s*customerRecords\.forEach\(function \(c\) \{ stageByName\[c\.customer_name\] = c\.environment_stage \|\| ''; \}\);/);
+test('filterC360Picker sources the full customer list from customerRecords (not just customers with incidents), merging in incident-derived health stats and defaulting missing ones to zero, and excludes internal customers', () => {
+  assert.match(frontend, /var stageByName = \{\};\s*\n\s*var internalNames = \{\};\s*\n\s*customerRecords\.forEach\(function \(c\) \{\s*\n\s*stageByName\[c\.customer_name\] = c\.environment_stage \|\| '';\s*\n\s*if \(c\.is_internal\) internalNames\[c\.customer_name\] = true;\s*\n\s*\}\);/);
   assert.match(frontend, /var allNames = Object\.keys\(custMap\);\s*\n\s*customerRecords\.forEach\(function \(c\) \{ if \(allNames\.indexOf\(c\.customer_name\) < 0\) allNames\.push\(c\.customer_name\); \}\);/);
+  assert.match(frontend, /var filteredNames = allNames\.filter\(function \(c\) \{ return !internalNames\[c\] && \(!q \|\| c\.toLowerCase\(\)\.includes\(q\)\); \}\)\.sort\(\);/);
 });
 
 test('filterC360Picker groups the filtered customers into Production/UAT/Development/On Hold/Not Set sections, in that order, each with a labeled header showing the count', () => {
@@ -149,7 +150,8 @@ test('changeCustomerInternalFlag is admin-gated (requireAdminMasterData) and PAT
   assert.match(frontend, /function changeCustomerInternalFlag\(id, isInternal\) \{\s*\n\s*if \(!requireAdminMasterData\(\)\) return;\s*\n\s*masterDataRequest\('\/master-data\/customers\/' \+ id \+ '\/internal-flag', 'PATCH', \{ is_internal: isInternal \}, function \(\) \{/);
 });
 
-test('the Customer 360 picker card shows an INTERNAL badge next to the name when that customer record has is_internal set, looked up from customerRecords by name', () => {
-  assert.match(frontend, /var record = customerRecords\.find\(function \(c\) \{ return c\.customer_name === name; \}\);\s*\n\s*var isInternal = Boolean\(record && record\.is_internal\);\s*\n\s*var internalBadge = isInternal \? ' <span class="badge badge-medium" style="font-size:9px;padding:1px 6px;vertical-align:middle">INTERNAL<\/span>' : '';/);
-  assert.match(frontend, /'<div style="flex:1;min-width:0;font-size:13px;font-weight:600;color:var\(--text\);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' \+ name \+ internalBadge \+ '<\/div>'/);
+test('the Customer 360 picker card shows the region and branch beneath the name, looked up from customerRecords by name, and omits the line entirely when neither is set', () => {
+  assert.match(frontend, /var record = customerRecords\.find\(function \(c\) \{ return c\.customer_name === name; \}\);\s*\n\s*var locationParts = \[\];\s*\n\s*if \(record && record\.region\) locationParts\.push\(escapeMetricHtml\(record\.region\)\);\s*\n\s*if \(record && record\.customer_branch\) locationParts\.push\(escapeMetricHtml\(record\.customer_branch\)\);/);
+  assert.match(frontend, /var locationLine = locationParts\.length \? '<div style="font-size:10\.5px;color:var\(--text-muted\);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' \+ locationParts\.join\(' · '\) \+ '<\/div>' : '';/);
+  assert.match(frontend, /\+ locationLine\s*\n\s*\+ '<div style="display:flex;gap:8px;font-size:11px">/);
 });
