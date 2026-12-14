@@ -1,7 +1,7 @@
 'use strict';
 
 const pool = require('../config/database');
-const { deleteInboxMessage, getCachedAlertMessagesSince, getInboxAttachment, getInboxMessage, getOperationsMailboxCounts, listInboxMessages, listSentMessages, markInboxMessageRead, replyToInboxMessage, sanitizeMailboxReplyHtml, sendNewMailboxMessage, setInboxMessageReadState } = require('../services/emailService');
+const { deleteInboxMessage, getCachedAlertMessagesSince, getInboxAttachment, getInboxMessage, getOperationsMailboxCounts, listInboxMessages, listMailboxFolderMessages, listSentMessages, markInboxMessageRead, replyToInboxMessage, sanitizeMailboxReplyHtml, sendNewMailboxMessage, setInboxMessageReadState } = require('../services/emailService');
 const { markMailboxNotificationsRead, notifyMailboxUsers } = require('../services/notificationService');
 const { noHistorianReadIncidentDefaults, operationsIncidentDefaults } = require('../services/operationsMailClassificationService');
 const { INCIDENT_BUTTON_WINDOW_MS, markIncidentButtonWindowStarts } = require('../services/operationsAlertGroupingService');
@@ -11,6 +11,35 @@ const { attachNgcRunningTagNotifications, maybeAutoNotifyCustomer } = require('.
 let knownMailboxMessageIds = null;
 let mailboxPollTimer = null;
 let mailboxPollInFlight = false;
+
+// How many of the newest NGC Plants Monitoring alerts to re-check every poll
+// for the auto-notify-customer feature (see ngcRunningTagNotifyService).
+// Deliberately independent of the generic "new since last poll" detection
+// below, which diffs IDs from a single top-50 ACROSS-ALL-CATEGORIES Graph
+// page — Coralogix/Azure alerts vastly outnumber NGC ones in this mailbox, so
+// a burst of other-category alerts within one 60s poll interval can push an
+// NGC alert out of that page before it's ever seen as "new", silently
+// skipping it forever (this is exactly what happened: the feature's own
+// dedup table had zero rows despite months of matching alerts firing). This
+// uses the category-scoped multi-page scan instead, which only looks at NGC
+// Plants Monitoring mail regardless of how noisy other categories are.
+// Re-checking the same alerts on every poll is safe and cheap:
+// maybeAutoNotifyCustomer's own DB claim (INSERT IGNORE) guarantees each one
+// is only ever actually sent once.
+const NGC_AUTO_NOTIFY_SCAN_LIMIT = 20;
+
+async function scanNgcPlantsMonitoringForAutoNotify() {
+  let candidates;
+  try {
+    ({ messages: candidates } = await listMailboxFolderMessages('inbox', NGC_AUTO_NOTIFY_SCAN_LIMIT, 'ngcplantsmonitoring'));
+  } catch (error) {
+    console.error('NGC running-tag auto-notify scan failed:', error.message);
+    return;
+  }
+  for (const message of candidates) {
+    try { await maybeAutoNotifyCustomer(message); } catch (error) { console.error('NGC running-tag auto-notify error:', error.message); }
+  }
+}
 
 function applyMailboxIncidentLinks(messages, links) {
   const byMessageId = new Map();
@@ -582,12 +611,6 @@ async function pollMailboxForNotifications() {
         // Old/read messages are never alerts. This also prevents a polling
         // restart from producing popups for mail that was already opened.
         if (!message.isRead) await notifyMailboxUsers({ fromName: message.fromName || message.from, subject: message.subject, mailboxMessageId: message.id });
-        // Automatic "Notify Customer" for exactly one alert type (see
-        // ngcRunningTagNotifyService) — runs regardless of read state, since
-        // the customer must be notified whether or not anyone has opened the
-        // alert yet. Never throws: a notification failure must not break the
-        // rest of this poll's mailbox processing.
-        try { await maybeAutoNotifyCustomer(message); } catch (error) { console.error('NGC running-tag auto-notify error:', error.message); }
         // Conversation ID is Graph's authoritative thread key.  Messages which
         // do not belong to a critical-incident conversation remain mailbox-only.
         if (message.conversationId) {
@@ -612,6 +635,9 @@ async function pollMailboxForNotifications() {
   } catch (error) {
     console.error('Mailbox notification poll error:', error.message);
   } finally { mailboxPollInFlight = false; }
+  // Runs every tick regardless of the generic diff above — see
+  // scanNgcPlantsMonitoringForAutoNotify's own comment for why.
+  await scanNgcPlantsMonitoringForAutoNotify();
 }
 
 function startMailboxNotificationPolling() {

@@ -70,9 +70,25 @@ test('buildNotificationEmail HTML-escapes the plant id so a hostile subject/body
 
 // ─── Backend wiring: idempotent send hooked into the existing mailbox poll, read-models exposed via the existing incident-link pattern ───
 
-test('the mailbox poll calls maybeAutoNotifyCustomer for every newly-seen message, independent of its read state, and never lets a notify failure break the rest of the poll', () => {
+// The generic "new since last poll" diff (a single top-50 ACROSS-ALL-
+// CATEGORIES Graph page) is unreliable for this specifically: Coralogix/Azure
+// alerts vastly outnumber NGC Plants Monitoring ones in this mailbox, so a
+// burst of other-category alerts within one 60s poll interval can push an NGC
+// alert out of that page before it's ever seen as "new" — permanently
+// skipping it, with no error anywhere, since the message was invisible to the
+// poll entirely (confirmed empirically: the dedup table had zero rows despite
+// months of matching alerts firing). The fix re-checks the newest NGC Plants
+// Monitoring alerts via the category-scoped multi-page scan every poll tick,
+// independent of that diff — safe to re-check repeatedly since
+// maybeAutoNotifyCustomer's own DB claim (INSERT IGNORE) guarantees a single
+// send per alert regardless of how many times it's rechecked.
+test('the mailbox poll re-scans the newest NGC Plants Monitoring alerts via the category-scoped multi-page scan every tick (not the generic all-categories new-message diff), calling maybeAutoNotifyCustomer for each and never letting a notify failure break the scan', () => {
   assert.match(mailboxController, /const \{ attachNgcRunningTagNotifications, maybeAutoNotifyCustomer \} = require\('\.\.\/services\/ngcRunningTagNotifyService'\);/);
-  assert.match(mailboxController, /try \{ await maybeAutoNotifyCustomer\(message\); \} catch \(error\) \{ console\.error\('NGC running-tag auto-notify error:', error\.message\); \}/);
+  assert.match(mailboxController, /async function scanNgcPlantsMonitoringForAutoNotify\(\) \{/);
+  assert.match(mailboxController, /\(\{ messages: candidates \} = await listMailboxFolderMessages\('inbox', NGC_AUTO_NOTIFY_SCAN_LIMIT, 'ngcplantsmonitoring'\)\);/);
+  assert.match(mailboxController, /for \(const message of candidates\) \{\s*\n\s*try \{ await maybeAutoNotifyCustomer\(message\); \} catch \(error\) \{ console\.error\('NGC running-tag auto-notify error:', error\.message\); \}\s*\n\s*\}/);
+  assert.match(mailboxController, /await scanNgcPlantsMonitoringForAutoNotify\(\);/);
+  assert.doesNotMatch(mailboxController, /if \(!message\.isRead\) await notifyMailboxUsers\([\s\S]{0,40}\n\s*try \{ await maybeAutoNotifyCustomer/, 'the old inline call inside the generic all-categories diff loop must be gone, not duplicated alongside the new scan');
 });
 
 test('both the mailbox list and the single-message fetch attach NGC running-tag notification state, the same way they already attach incident links', () => {
