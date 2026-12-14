@@ -95,8 +95,15 @@ const resolveMttdMinutes = (body) => {
   return total > 0 ? total : null;
 };
 
+// A description can legitimately contain several embedded screenshots (each
+// a base64 data: URI), which easily adds up to several hundred KB apiece.
+// Capping this too low truncates mid-image, corrupting or silently dropping
+// every screenshot after the first. The `description` column is MEDIUMTEXT
+// (up to ~16MB), so 10,000,000 chars leaves ample room without risking that.
+const MAX_INCIDENT_DESCRIPTION_LENGTH = 10_000_000;
+
 function sanitizeIncidentDescription(value) {
-  return String(value || '').slice(0, 500000)
+  return String(value || '').slice(0, MAX_INCIDENT_DESCRIPTION_LENGTH)
     .replace(/<\/?(?:script|style|iframe|object)[^>]*>/gi, '')
     .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '')
     .replace(/<(?!\/?(?:b|strong|i|em|u|font|div|p|br|ul|ol|li|img)\b)[^>]*>/gi, '')

@@ -31,7 +31,12 @@ function safeIncidentEmailHtml(value, { preserveSignatureLayout = false } = {}) 
     ? 'b|strong|i|em|u|font|div|p|br|ul|ol|li|img|table|thead|tbody|tfoot|tr|td|th|span|a'
     : 'b|strong|i|em|u|font|div|p|br|ul|ol|li|img';
   const unsupportedTag = new RegExp(`<(? !\\/?(?:${allowedTags})\\b)[^>]*>`.replace('(? !', '(?!'), 'gi');
-  return String(value || '').slice(0, 500000)
+  // Keep in sync with MAX_INCIDENT_DESCRIPTION_LENGTH in incidentController.js:
+  // this re-sanitizes the same stored incident description (which may embed
+  // several base64 screenshots) for outgoing notification emails. A lower cap
+  // here would truncate mid-image and silently corrupt/drop later screenshots
+  // even though the saved description itself is intact.
+  return String(value || '').slice(0, 10_000_000)
     .replace(/<\/?(?:script|style|iframe|object)[^>]*>/gi, '')
     .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '')
     .replace(unsupportedTag, '')
@@ -665,10 +670,14 @@ async function getInboxMessage(id) {
     for (const attachment of attachments.value || []) {
       const contentId = String(attachment?.contentId || '').replace(/^<|>$/g, '');
       const contentType = String(attachment?.contentType || '').toLowerCase();
-      // Inline signature images are kept bounded; ordinary attachments are never exposed here.
-      if (attachment?.isInline && contentId && /^image\//.test(contentType) && Number(attachment?.size || 0) <= 1_500_000) {
+      // This bound covers both small signature logos and full-size alert
+      // screenshots sent as inline images (which can easily exceed a couple
+      // hundred KB each) — too low a cap here leaves a later screenshot's
+      // cid: reference unresolved, which renders as a broken-image icon.
+      // Ordinary (non-inline) attachments are never exposed here regardless.
+      if (attachment?.isInline && contentId && /^image\//.test(contentType) && Number(attachment?.size || 0) <= 8_000_000) {
         const contentBytes = String(attachment?.contentBytes || '');
-        if (!contentBytes || contentBytes.length > 2_000_000) continue;
+        if (!contentBytes || contentBytes.length > 11_000_000) continue;
         inlineImages.set(contentId, `data:${contentType};base64,${contentBytes}`);
       }
     }
@@ -684,8 +693,11 @@ async function replyToInboxMessage(id, comment) {
   if (!validMailboxId(id)) throw new Error('Invalid mailbox message identifier');
   const options = typeof comment === 'object' && comment ? comment : { html: comment };
   const mode = ['reply', 'replyAll', 'forward'].includes(options.mode) ? options.mode : 'reply';
-  const html = sanitizeMailboxReplyHtml(options.html, 500000);
-  if (!html || html.length > 500000) throw new Error('Message must contain between 1 and 500,000 characters');
+  // A high cap: a reply/forward body may embed several full-size screenshots
+  // (each a base64 data: URI). A lower cap truncates mid-image, corrupting or
+  // silently dropping every screenshot after whichever one hits the limit.
+  const html = sanitizeMailboxReplyHtml(options.html, 10_000_000);
+  if (!html || html.length > 10_000_000) throw new Error('Message must contain between 1 and 10,000,000 characters');
   const cc = cleanAddressList(options.cc, '');
   const bcc = cleanAddressList(options.bcc, '');
   const to = cleanAddressList(options.to, '');
@@ -729,10 +741,12 @@ async function sendNewMailboxMessage(options) {
   const cc = cleanAddressList(options?.cc, '');
   const bcc = cleanAddressList(options?.bcc, '');
   const subject = String(options?.subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 255);
-  const html = sanitizeMailboxReplyHtml(options?.html, 500000);
+  // See the matching cap in replyToInboxMessage: multiple embedded screenshots
+  // can easily exceed the old 500,000-char limit, truncating mid-image.
+  const html = sanitizeMailboxReplyHtml(options?.html, 10_000_000);
   if (!to) throw new Error('At least one To recipient is required');
   if (!subject) throw new Error('Email subject is required');
-  if (!html || html.length > 500000) throw new Error('Message must contain between 1 and 500,000 characters');
+  if (!html || html.length > 10_000_000) throw new Error('Message must contain between 1 and 10,000,000 characters');
   const inline = inlineDataImagesForEmail(html);
   const draft = await graphInboxJsonRequest('/messages', 'POST', {
     subject, body: { contentType: 'HTML', content: inline.html }, toRecipients: graphRecipients(to),
