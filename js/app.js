@@ -1936,6 +1936,9 @@ function renderC360Full(custName) {
   // ── Inbound CSM (admin-managed customer contact) ──
   renderC360InboundCsmDisplay(custName);
 
+  // ── Region / Branch (admin-managed customer location) ──
+  renderC360LocationDisplay(custName);
+
   // ── Health ring (canvas donut) ──
   var healthScore = total > 0 ? Math.max(0, Math.round(100 - (critical / total * 40) - (open / total * 30) - (breached / Math.max(open, 1) * 30))) : 100;
   var ringEl = document.getElementById('c360HealthRing');
@@ -2172,6 +2175,48 @@ function saveC360InboundCsm(customerId, custName) {
   masterDataRequest('/master-data/customers/' + customerId + '/csm', 'PATCH', { inbound_csm_name: value }, function () {
     showToast('Inbound CSM updated', 'success');
     renderC360InboundCsmDisplay(custName);
+  });
+}
+
+// Region/Branch are customer master-data fields, editable by the same role
+// that manages the CSM contact (no separate permission exists for this).
+function renderC360LocationDisplay(custName) {
+  var el = document.getElementById('c360Location');
+  if (!el) return;
+  var record = customerRecords.find(function (c) { return c.customer_name === custName; });
+  var region = record && record.region ? record.region : '';
+  var branch = record && record.customer_branch ? record.customer_branch : '';
+  var locationText = [region, branch].filter(Boolean).join(' · ');
+  var canEdit = hasPermission('manage_customer_csm');
+  el.innerHTML = '<span style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Region / Branch</span>'
+    + '<span style="font-size:13px;color:' + (locationText ? 'var(--text)' : 'var(--text-muted)') + ';font-weight:600">' + escapeMetricHtml(locationText || 'Not set') + '</span>'
+    + (canEdit && record ? '<button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px" onclick="editC360Location(\'' + custName.replace(/'/g, "\\'") + '\')">Edit</button>' : '');
+}
+
+function editC360Location(custName) {
+  if (!hasPermission('manage_customer_csm')) { showToast('Access denied: you cannot edit the region/branch', 'error'); return; }
+  var record = customerRecords.find(function (c) { return c.customer_name === custName; });
+  var el = document.getElementById('c360Location');
+  if (!el || !record) return;
+  var safeCustName = custName.replace(/'/g, "\\'");
+  el.innerHTML = '<span style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Region / Branch</span>'
+    + '<input type="text" id="c360RegionInput" value="' + escapeMetricHtml(record.region || '') + '" placeholder="Region" style="font-size:13px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:110px">'
+    + '<input type="text" id="c360BranchInput" value="' + escapeMetricHtml(record.customer_branch || '') + '" placeholder="Branch" style="font-size:13px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:140px">'
+    + '<button type="button" class="btn btn-primary btn-sm" style="padding:2px 8px;font-size:11px" onclick="saveC360Location(' + record.id + ',\'' + safeCustName + '\')">Save</button>'
+    + '<button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px" onclick="renderC360LocationDisplay(\'' + safeCustName + '\')">Cancel</button>';
+  var input = document.getElementById('c360RegionInput');
+  if (input) input.focus();
+}
+
+function saveC360Location(customerId, custName) {
+  if (!hasPermission('manage_customer_csm')) { showToast('Access denied: you cannot edit the region/branch', 'error'); return; }
+  var regionInput = document.getElementById('c360RegionInput');
+  var branchInput = document.getElementById('c360BranchInput');
+  var region = regionInput ? regionInput.value.trim() : '';
+  var branch = branchInput ? branchInput.value.trim() : '';
+  masterDataRequest('/master-data/customers/' + customerId + '/location', 'PATCH', { region: region, customer_branch: branch }, function () {
+    showToast('Region/Branch updated', 'success');
+    renderC360LocationDisplay(custName);
   });
 }
 

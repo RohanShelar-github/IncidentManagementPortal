@@ -132,6 +132,23 @@ const updateCustomerCsm = async (req, res) => {
   }
 };
 
+const updateCustomerLocation = async (req, res) => {
+  try {
+    const region = String(req.body.region || '').trim().slice(0, 100);
+    const branch = String(req.body.customer_branch || '').trim().slice(0, 255);
+    await pool.query(
+      'UPDATE customers SET region = ?, customer_branch = ?, updated_by = ? WHERE id = ?',
+      [region || null, branch || null, req.user.id, req.params.id]
+    );
+    const [rows] = await pool.query('SELECT * FROM customers WHERE id = ? LIMIT 1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ success: false, message: 'Customer not found' });
+    res.json({ success: true, data: customerDto(rows[0]) });
+  } catch (error) {
+    console.error('Update customer location error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error', error: process.env.NODE_ENV === 'development' ? error.message : undefined });
+  }
+};
+
 const updateCustomerEnvironmentStage = async (req, res) => {
   if (!isAdmin(req)) return res.status(403).json({ success: false, message: 'Admin access required' });
   try {
@@ -257,4 +274,4 @@ const deleteIncidentTag = async (req, res) => {
   }
 };
 
-module.exports = { getMasterData, createCustomer, updateCustomerCsm, updateCustomerEnvironmentStage, updateCustomerInternalFlag, deactivateCustomer, createArea, deactivateArea, createIncidentTag, deleteIncidentTag };
+module.exports = { getMasterData, createCustomer, updateCustomerCsm, updateCustomerLocation, updateCustomerEnvironmentStage, updateCustomerInternalFlag, deactivateCustomer, createArea, deactivateArea, createIncidentTag, deleteIncidentTag };

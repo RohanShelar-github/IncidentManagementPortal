@@ -6,6 +6,7 @@ const {
   getMasterData,
   createCustomer,
   updateCustomerCsm,
+  updateCustomerLocation,
   updateCustomerEnvironmentStage,
   updateCustomerInternalFlag,
   deactivateCustomer,
@@ -20,6 +21,7 @@ router.use(authenticateToken);
 router.get('/', getMasterData);
 router.post('/customers', createCustomer);
 router.patch('/customers/:id/csm', requirePermission('manage_customer_csm'), updateCustomerCsm);
+router.patch('/customers/:id/location', requirePermission('manage_customer_csm'), updateCustomerLocation);
 router.patch('/customers/:id/environment-stage', updateCustomerEnvironmentStage);
 router.patch('/customers/:id/internal-flag', updateCustomerInternalFlag);
 router.delete('/customers/:id', deactivateCustomer);
