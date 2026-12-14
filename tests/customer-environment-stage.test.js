@@ -151,7 +151,7 @@ test('changeCustomerInternalFlag is admin-gated (requireAdminMasterData) and PAT
 });
 
 test('the Customer 360 picker card shows the region and branch as small chips beneath the name, looked up from customerRecords by name, and omits the line entirely when neither is set', () => {
-  assert.match(frontend, /var record = customerRecords\.find\(function \(c\) \{ return c\.customer_name === name; \}\);\s*\n\s*var locationChips = '';\s*\n\s*if \(record && record\.region\) locationChips \+= '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">' \+ escapeMetricHtml\(record\.region\) \+ '<\/span>';\s*\n\s*if \(record && record\.customer_branch\) locationChips \+= '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">' \+ escapeMetricHtml\(record\.customer_branch\) \+ '<\/span>';/);
+  assert.match(frontend, /var record = customerRecords\.find\(function \(c\) \{ return c\.customer_name === name; \}\);\s*\n\s*var locationChips = '';\s*\n\s*if \(record && record\.region\) locationChips \+= '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">Region- ' \+ escapeMetricHtml\(record\.region\) \+ '<\/span>';\s*\n\s*if \(record && record\.customer_branch\) locationChips \+= '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">Branch- ' \+ escapeMetricHtml\(record\.customer_branch\) \+ '<\/span>';/);
   assert.match(frontend, /var locationLine = locationChips \? '<div style="display:flex;gap:6px;margin-bottom:6px">' \+ locationChips \+ '<\/div>' : '';/);
   assert.match(frontend, /\+ locationLine\s*\n\s*\+ '<div style="display:flex;gap:8px;font-size:11px">/);
 });

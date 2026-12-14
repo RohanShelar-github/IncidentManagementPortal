@@ -1733,8 +1733,8 @@ function buildC360PickerCard(name, health) {
   var statusLabel = d.critical > 0 ? 'Critical' : d.open > 0 ? 'At Risk' : 'Healthy';
   var record = customerRecords.find(function (c) { return c.customer_name === name; });
   var locationChips = '';
-  if (record && record.region) locationChips += '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">' + escapeMetricHtml(record.region) + '</span>';
-  if (record && record.customer_branch) locationChips += '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">' + escapeMetricHtml(record.customer_branch) + '</span>';
+  if (record && record.region) locationChips += '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">Region- ' + escapeMetricHtml(record.region) + '</span>';
+  if (record && record.customer_branch) locationChips += '<span class="badge badge-medium" style="font-size:9px;padding:1px 6px">Branch- ' + escapeMetricHtml(record.customer_branch) + '</span>';
   var locationLine = locationChips ? '<div style="display:flex;gap:6px;margin-bottom:6px">' + locationChips + '</div>' : '';
   var card = document.createElement('div');
   card.style.cssText = 'padding:12px 14px;border-radius:10px;border:1px solid var(--border);cursor:pointer;background:var(--surface2);transition:all .15s';
