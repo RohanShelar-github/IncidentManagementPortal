@@ -122,6 +122,15 @@ test('each customer card in the grouped picker still hands off to the existing o
   assert.match(frontend, /card\.onclick = function \(\) \{\s*\n\s*document\.getElementById\('c360PickerOverlay'\)\.style\.display = 'none';\s*\n\s*openCustomer360\(name\);\s*\n\s*\};/);
 });
 
+test('the Customer 360 picker has a branch filter dropdown, populated from customerRecords and applied alongside the search text', () => {
+  assert.match(html, /<select id="c360PickerBranchFilter" onchange="filterC360Picker\(document\.getElementById\('c360PickerSearch'\)\.value\)"/);
+  assert.match(frontend, /function populateC360BranchFilter\(\) \{/);
+  assert.match(frontend, /customerRecords\.forEach\(function \(c\) \{ if \(c\.customer_branch\) seen\[c\.customer_branch\] = true; \}\);/);
+  assert.match(frontend, /var branchFilterEl = document\.getElementById\('c360PickerBranchFilter'\);/);
+  assert.match(frontend, /if \(branchFilter && branchByName\[c\] !== branchFilter\) return false;/);
+  assert.match(frontend, /populateC360BranchFilter\(\);\s*\n\s*filterC360Picker\(''\);/);
+});
+
 // ── Requirement: an admin-editable "Internal" flag per customer, shown as ──
 // ── an INTERNAL tag on its Customer 360 picker card                       ──
 

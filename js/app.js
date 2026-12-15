@@ -1710,9 +1710,23 @@ function _showC360Picker() {
   var nameEl = document.getElementById('c360CustName');
   if (nameEl) nameEl.textContent = '—';
   overlay.style.display = 'flex';
+  populateC360BranchFilter();
   filterC360Picker('');
   var inp = document.getElementById('c360PickerSearch');
   if (inp) { inp.value = ''; setTimeout(function () { inp.focus(); }, 50); }
+}
+
+function populateC360BranchFilter() {
+  var sel = document.getElementById('c360PickerBranchFilter');
+  if (!sel) return;
+  var seen = {};
+  customerRecords.forEach(function (c) { if (c.customer_branch) seen[c.customer_branch] = true; });
+  var branches = Object.keys(seen).sort();
+  var current = sel.value;
+  sel.innerHTML = '<option value="">All Branches</option>' + branches.map(function (b) {
+    return '<option value="' + escapeMetricHtml(b) + '">' + escapeMetricHtml(b) + '</option>';
+  }).join('');
+  if (branches.indexOf(current) >= 0) sel.value = current;
 }
 
 // Section order/labels for the stage-grouped picker — this replaced the
@@ -1775,7 +1789,15 @@ function filterC360Picker(q) {
   customerRecords.forEach(function (c) { stageByName[c.customer_name] = c.environment_stage || ''; });
   var allNames = Object.keys(custMap);
   customerRecords.forEach(function (c) { if (allNames.indexOf(c.customer_name) < 0) allNames.push(c.customer_name); });
-  var filteredNames = allNames.filter(function (c) { return !q || c.toLowerCase().includes(q); }).sort();
+  var branchByName = {};
+  customerRecords.forEach(function (c) { branchByName[c.customer_name] = c.customer_branch || ''; });
+  var branchFilterEl = document.getElementById('c360PickerBranchFilter');
+  var branchFilter = branchFilterEl ? branchFilterEl.value : '';
+  var filteredNames = allNames.filter(function (c) {
+    if (q && !c.toLowerCase().includes(q)) return false;
+    if (branchFilter && branchByName[c] !== branchFilter) return false;
+    return true;
+  }).sort();
 
   if (!filteredNames.length) {
     list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px">No customers found</div>';
